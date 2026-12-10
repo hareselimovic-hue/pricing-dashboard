@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Cijene — dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#F5F6F8;font-family:Inter,system-ui,sans-serif;color:#17202B;font-size:14px}
+a{color:#1F5FBF}
+h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.01em}
+h2{margin:0;font-size:16px;font-weight:600}
+h3{margin:0;font-size:15px;font-weight:700}
+p{margin:0}
+.wrap{max-width:1400px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.card{background:#fff;border:1px solid #E3E7EC;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.cols{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.left{flex:1 1 400px;min-width:0}
+.main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.row2{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.row2>.card{flex:1 1 300px}
+.muted{color:#5B6573}.small{font-size:12px}.s13{font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 10px;border-radius:999px;font-weight:500;white-space:nowrap}
+.btn{font:inherit;font-size:13px;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid #C9D0D9;background:#fff;color:#17202B;cursor:pointer;font-weight:500}
+.btn.primary{background:#1F5FBF;border-color:#1F5FBF;color:#fff;font-weight:600}
+.btn.outline{border-color:#1F5FBF;color:#1F5FBF;font-weight:600}
+.btn.green{background:#1B6B3A;border-color:#1B6B3A;color:#fff;font-weight:600}
+.btn.warn{border-color:#E0B98F;color:#8A4105;font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.link{border:0;background:none;color:#A3290F;font-weight:600;min-height:28px;padding:0 6px}
+input,select{font:inherit;font-size:14px;color:#17202B;padding:7px 9px;border:1px solid #C9D0D9;border-radius:8px;background:#fff;min-height:38px}
+input[type=checkbox]{min-height:0;width:18px;height:18px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#5B6573}
+.t{border-collapse:separate;border-spacing:0;width:100%}
+.t th{font-size:12px;font-weight:600;color:#5B6573;text-align:left;padding:8px 6px;border-bottom:1px solid #D9DEE5;white-space:nowrap}
+.t td{padding:8px 6px;border-bottom:1px solid #E3E7EC;vertical-align:middle}
+.t tr.sel td{background:#EAF1FB}
+.t td.r,.t th.r{text-align:right;font-variant-numeric:tabular-nums}
+.ubtn{display:block;width:100%;text-align:left;background:none;border:0;padding:2px 0;cursor:pointer;font:inherit;color:#17202B}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:0 0 10px}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.box{padding:10px 12px;background:#F5F6F8;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;min-width:560px}
+.cell{text-align:left;min-height:82px;padding:7px;border-radius:8px;border:1px solid #D9DEE5;background:#fff;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:#17202B;font:inherit}
+.cell .p{font-size:17px;font-weight:600}
+.cell .n{font-size:11px;color:#5B6573}
+.msg{padding:10px 12px;border-radius:10px;font-size:13px}
+.msg.info{background:#EAF1FB;color:#174A94}.msg.ok{background:#E6F4EA;color:#1B6B3A}.msg.err{background:#FBEAE6;color:#A3290F}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #EEF1F4}
+.kv span:last-child{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.att{display:flex;flex-wrap:wrap;gap:8px}
+.att button{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid #E3E7EC;border-radius:10px;padding:8px 10px;background:#fff;cursor:pointer;font:inherit;max-width:420px}
+.nw{white-space:nowrap}
+@media (max-width:980px){.main{order:-1}}
+@media (max-width:700px){.wrap{padding:12px}.cal{min-width:0}.cell{min-height:64px;padding:4px}.cell .p{font-size:14px}.hm{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+// ---------------------------------------------------------------------------------------------- postavke
+const OWNER = 'hareselimovic-hue', REPO = 'pricing-engine', API = 'https://api.github.com';
+const Q = new URLSearchParams(location.search);
+const LOCAL = Q.get('local') ? '../pricing-engine/' : null;      // lokalni test: čita fajlove pored, ništa ne sprema
+const MANUAL = { 71577: 1, 68536: 1 };                              // ručne cijene (nema PL krive)
+const ZONE = { centar: 'Centar', stari_grad: 'Stari grad', otoka: 'Otoka', stup_aerodrom: 'Stup/Aerodrom', ilidza: 'Ilidža' };
+const DOW = ['Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub', 'Ned'];
+const DOWL = ['nedjelju', 'ponedjeljak', 'utorak', 'srijedu', 'četvrtak', 'petak', 'subotu'];
+const MON = ['Januar', 'Februar', 'Mart', 'April', 'Maj', 'Juni', 'Juli', 'August', 'Septembar', 'Oktobar', 'Novembar', 'Decembar'];
+const BR = ['Studio', '1 soba', '2 sobe', '3 sobe'];
+const LV = { 'crveno': ['#A3290F', '#FBEAE6', 'Crveno'], 'žuto': ['#8A5A00', '#FFF4D6', 'Žuto'],
+             'prilika': ['#174A94', '#EAF1FB', 'Prilika'], 'zeleno': ['#1B6B3A', '#E6F4EA', 'Zeleno'] };
+const DAY = 86400000;
+
+let S = { token: localStorage.getItem('pe_token') || '', D: null, U: null, C: null, sel: null, day: 0, month: 0,
+          draft: {}, periods: null, msg: '', mk: 'info', busy: false, review: false, allAtt: false, err: '', runs: {},
+          form: { from: '', to: '', kind: 'pct', value: '20', scope: 'unit' } };
+if (location.hash.startsWith('#token=')) {
+  S.token = decodeURIComponent(location.hash.slice(7)); localStorage.setItem('pe_token', S.token);
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
+// ---------------------------------------------------------------------------------------------- pomoćno
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const nights = (n) => n === 1 ? '1 noć' : n + ' noći';
+const pct = (x) => { const p = Math.round(x * 100); return p === 0 ? '0%' : (p > 0 ? '+' : '−') + Math.abs(p) + '%'; };
+const pct0 = (x) => x == null ? '–' : Math.round(x * 100) + '%';
+const int = (v) => { const n = parseInt(v, 10); return isNaN(n) ? 0 : n; };
+// Pythonov round (pola na parno) — da pregled bude tačno ono što bot pošalje
+const pyRound = (x) => { const f = Math.floor(x); return x - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(x); };
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+const dlabel = (s) => { const d = new Date(s + 'T00:00:00Z'); return d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.'; };
+const tlabel = (iso) => { const d = new Date(iso); return d.toLocaleDateString('bs-BA', { day: 'numeric', month: 'numeric' }) + ' ' + d.toLocaleTimeString('bs-BA', { hour: '2-digit', minute: '2-digit' }); };
+function b64(str) { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(s) { const bin = atob(s.replace(/\n/g, '')); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); }
+
+// ---------------------------------------------------------------------------------------------- GitHub
+async function gh(path, { accept, ...opt } = {}) {
+  const r = await fetch(API + path, { cache: 'no-store', ...opt, headers: { Authorization: 'Bearer ' + S.token,
+    Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+  if (!r.ok) { const e = new Error(r.status + ' ' + (await r.text()).slice(0, 200)); e.status = r.status; throw e; }
+  return r;
+}
+async function readJson(path) {
+  if (LOCAL) return { obj: await (await fetch(LOCAL + path, { cache: 'no-store' })).json(), sha: null };
+  const j = await (await gh(`/repos/${OWNER}/${REPO}/contents/${path}?ref=main`)).json();
+  return { obj: JSON.parse(unb64(j.content)), sha: j.sha };
+}
+async function readGz(path) {
+  const r = LOCAL ? await fetch(LOCAL + path, { cache: 'no-store' })
+    : await gh(`/repos/${OWNER}/${REPO}/contents/${path}?ref=main`, { accept: 'application/vnd.github.raw' });
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    return JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  }
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+// izmjena fajla: uvijek svježe pročitaj, primijeni izmjenu, upiši (ponovi ako je neko upisao u međuvremenu)
+async function mutate(path, indent, fn, message) {
+  for (let k = 0; k < 3; k++) {
+    const { obj, sha } = await readJson(path);
+    fn(obj);
+    if (LOCAL) return obj;
+    try {
+      await gh(`/repos/${OWNER}/${REPO}/contents/${path}`, { method: 'PUT',
+        body: JSON.stringify({ message, content: b64(JSON.stringify(obj, null, indent) + '\n'), sha, branch: 'main' }) });
+      return obj;
+    } catch (e) { if ((e.status === 409 || e.status === 422) && k < 2) continue; throw e; }
+  }
+}
+async function lastRun(wf) {
+  const j = await (await gh(`/repos/${OWNER}/${REPO}/actions/workflows/${wf}/runs?per_page=1`)).json();
+  return j.workflow_runs[0] || null;
+}
+
+// ---------------------------------------------------------------------------------------------- učitavanje
+async function load() {
+  try {
+    const [D, U, C] = await Promise.all([readGz('data/dashboard.json.gz'), readJson('units.json'), readJson('control.json')]);
+    S.D = D; S.U = U.obj; S.C = C.obj; S.err = '';
+    S.C.live_units = S.C.live_units || {}; S.C.frozen_units = S.C.frozen_units || []; S.C.periods = S.C.periods || [];
+    S.periods = JSON.parse(JSON.stringify(S.C.periods));
+    S.dates = Array.from({ length: D.units[0].raw.length }, (_, i) => new Date(Date.parse(D.snap + 'T00:00:00Z') + i * DAY).toISOString().slice(0, 10));
+    if (!S.sel || !unit(S.sel)) S.sel = (D.units.find((u) => liveState(u).k === 'live') || D.units[0]).id;
+    S.t0 = Math.max(0, S.dates.indexOf(todayUTC()));
+    if (S.day < S.t0) S.day = S.t0;
+    if (!S.form.from) { S.form.from = S.dates[Math.min(20, S.dates.length - 1)]; S.form.to = S.form.from; }
+    if (!LOCAL) {
+      Promise.all([lastRun('daily.yml'), lastRun('push-now.yml')]).then(([a, b]) => { S.runs = { daily: a, now: b }; render(); }).catch(() => {});
+    }
+  } catch (e) {
+    S.err = e.status === 401 ? 'Token ne radi (istekao ili pogrešan). Unesi novi.'
+      : e.status === 404 ? 'Token nema pristup repou pricing-engine. Provjeri da je izabran taj repo i dozvole Contents i Actions.'
+      : 'Greška pri učitavanju: ' + e.message;
+    if (e.status === 401 || e.status === 404) { S.token = ''; localStorage.removeItem('pe_token'); }
+  }
+  render();
+}
+async function reload() { const keep = { sel: S.sel, day: S.day, month: S.month }; await load(); Object.assign(S, keep); render(); }
+
+// ---------------------------------------------------------------------------------------------- model (isto kao push.py)
+const unit = (id) => S.D.units.find((u) => u.id === id);
+const unitJ = (id) => S.U.units.find((x) => x.rentlio_unit_type_id === id);
+function savedFrame(u) {
+  const j = unitJ(u.id), m = j.min_stay || {};
+  return { min: j.min, base: j.base, max: j.max, bedrooms: j.bedrooms ?? null,
+    ms: { def: m.default ?? 2, far_on: 'far_out' in m, far_from: m.far_out_from_days ?? 30, far: m.far_out ?? 4,
+          lm_on: 'last_minute' in m, lm_within: m.last_minute_within_days ?? 6, lm: m.last_minute ?? 1 } };
+}
+const frame = (u) => S.draft[u.id] || savedFrame(u);
+function ruleMs(ms, lead) {
+  if (ms.far_on && lead >= ms.far_from) return ms.far;
+  if (ms.lm_on && lead <= ms.lm_within) return ms.lm;
+  return ms.def;
+}
+function hit(p, u, d) {
+  if (d < p.from || d > p.to) return false;
+  const sc = p.scope || 'unit';
+  return sc === 'all' ? true : sc === 'zone' ? u.zone === p.zone : (p.units || []).map(Number).includes(u.id);
+}
+function calc(u, i, fr, periods) {
+  const d = S.dates[i], hits = periods.filter((p) => hit(p, u, d)), why = [];
+  let raw = u.raw[i] * (fr.base / u.eng_base), fixed = null;
+  for (const p of hits) if (p.kind === 'pct') { raw *= 1 + p.value / 100; why.push((p.value > 0 ? '+' : '') + p.value + '%'); }
+  let price = pyRound(Math.min(Math.max(raw, fr.min), fr.max)), ms = ruleMs(fr.ms, i);
+  for (const p of hits) {
+    if (p.kind === 'fixed') { price = Math.trunc(p.value); fixed = price; why.push(price + ' € fiksno'); }
+    else if (p.kind === 'min_stay') { ms = Math.trunc(p.value); why.push('min ' + nights(ms)); }
+  }
+  return { price, ms, raw, why, fixed };
+}
+function liveState(u) {
+  const c = S.C, since = c.live_units[String(u.id)], j = unitJ(u.id);
+  if (!since) return { k: 'off' };
+  if (c.frozen_units.map(Number).includes(u.id)) return { k: 'paused', since };
+  if (!c.send_enabled) return { k: 'global', since };
+  if (j.pl_sync !== false) return { k: 'plsync', since };
+  if (since > todayUTC()) return { k: 'soon', since };
+  return { k: 'live', since };
+}
+function badge(u) {
+  const s = liveState(u);
+  if (s.k === 'live') return '<span class="pill" style="background:#E6F4EA;color:#1B6B3A">● Live</span>';
+  if (s.k === 'paused') return '<span class="pill" style="background:#FFF1E3;color:#8A4105">⏸ Zaustavljen</span>';
+  if (s.k === 'global') return '<span class="pill" style="background:#FFF1E3;color:#8A4105">⏸ Slanje isklj.</span>';
+  if (s.k === 'soon') return '<span class="pill" style="background:#EAF1FB;color:#174A94">Live od ' + dlabel(s.since) + '</span>';
+  return '<span class="pill" style="background:#EEF0F3;color:#5B6573">○ Nije live</span>';
+}
+// razlike plan vs nešto (drugi okvir/periodi ili Rentlio)
+function diffDays(u, frA, perA, frB, perB) {
+  let p = 0, m = 0, sa = 0, sb = 0, n = 0;
+  for (let i = S.t0; i < S.dates.length; i++) {
+    const a = calc(u, i, frA, perA), b = calc(u, i, frB, perB);
+    if (a.price !== b.price) p++; if (a.ms !== b.ms) m++; sa += a.price; sb += b.price; n++;
+  }
+  return { p, m, avgA: sa / n, avgB: sb / n };
+}
+function vsRentlio(u) {
+  const fr = savedFrame(u); let p = 0, m = 0, sum = 0, n = 0;
+  for (let i = S.t0; i < S.dates.length; i++) {
+    const a = calc(u, i, fr, S.C.periods), rp = u.rl[i], rm = u.rl_ms[i];
+    if (rp == null || Math.abs(rp - a.price) > 0.001) { p++; if (rp != null) { sum += a.price - rp; n++; } }
+    if (rm !== a.ms) m++;
+  }
+  return { p, m, avg: n ? sum / n : 0 };
+}
+const changedUnits = () => S.D.units.filter((u) => {
+  if (S.draft[u.id] && JSON.stringify(S.draft[u.id]) !== JSON.stringify(savedFrame(u))) return true;
+  return periodsDirty() && S.dates.some((d, i) => i >= S.t0 && calc(u, i, frame(u), S.periods).price !== calc(u, i, frame(u), S.C.periods).price
+    || calc(u, i, frame(u), S.periods).ms !== calc(u, i, frame(u), S.C.periods).ms);
+});
+const periodsDirty = () => JSON.stringify(S.periods) !== JSON.stringify(S.C.periods);
+const market = (u, fr) => { const b = fr.bedrooms ?? u.bedrooms; const m = b == null ? null : (S.D.market[u.zone] || {})[String(b)]; return m ? { min: m[0], base: m[1], max: m[2], n: m[3], b } : null; };
+
+// ---------------------------------------------------------------------------------------------- akcije
+function setMsg(t, k = 'info') { S.msg = t; S.mk = k; render(); }
+async function guard(fn) {
+  if (S.busy) return; S.busy = true; render();
+  try { await fn(); } catch (e) { setMsg('Greška: ' + esc(e.message), 'err'); } finally { S.busy = false; render(); }
+}
+async function dispatch(ids, label) {
+  if (LOCAL) { setMsg('Lokalni test: ovdje bi se pokrenulo slanje za ' + esc(label) + '. Ništa nije poslano.', 'info'); return; }
+  const before = await lastRun('push-now.yml');
+  await gh(`/repos/${OWNER}/${REPO}/actions/workflows/push-now.yml/dispatches`, { method: 'POST',
+    body: JSON.stringify({ ref: 'main', inputs: { units: ids.join(',') } }) });
+  const t0 = Date.now();
+  setMsg('Slanje pokrenuto za ' + esc(label) + ': motor računa i šalje u Rentlio (obično 2–5 min). Možeš ostaviti stranicu otvorenu.', 'info');
+  let run = null;
+  while (Date.now() - t0 < 15 * 60000) {
+    await sleep(run ? 10000 : 5000);
+    const r = await lastRun('push-now.yml');
+    if (r && (!before || r.id !== before.id)) run = r;
+    if (!run) continue;
+    if (run.status === 'completed') break;
+    setMsg('Šalje se za ' + esc(label) + ' (' + (run.status === 'queued' ? 'čeka red' : 'radi') + ', ' + Math.max(1, Math.round((Date.now() - t0) / 60000)) + ' min)…', 'info');
+  }
+  if (!run || run.status !== 'completed') { setMsg('Slanje još traje. Klikni "Osvježi" malo kasnije.', 'info'); return; }
+  await reload();
+  if (run.conclusion !== 'success') { setMsg('Slanje nije uspjelo. <a href="' + run.html_url + '" target="_blank" rel="noopener">Detalji na GitHubu</a>', 'err'); return; }
+  const sent = ids.map(unit).filter((u) => u && u.last_send && u.last_send.at >= run.created_at.slice(0, 19));
+  if (!sent.length) { setMsg('Jutarnji snimak za danas još nije bio gotov, pa je pokrenut jutarnji run. On šalje sve live stanove (~40 min).', 'info'); return; }
+  const bad = sent.filter((u) => !u.last_send.status.startsWith('poslano'));
+  setMsg(bad.length ? 'Nije poslano za: ' + bad.map((u) => esc(u.name) + ' (' + esc(u.last_send.status) + ')').join(', ')
+    : 'Poslano i provjereno u Rentliu: ' + sent.map((u) => esc(u.name) + ' (' + (u.last_send.sent ?? 0) + ' dana)').join(', ') + '.', bad.length ? 'err' : 'ok');
+}
+function frameToJson(j, fr) {
+  j.min = fr.min; j.base = fr.base; j.max = fr.max;
+  if (fr.bedrooms != null) j.bedrooms = fr.bedrooms;
+  const m = { default: fr.ms.def };
+  if (fr.ms.far_on) { m.far_out_from_days = fr.ms.far_from; m.far_out = fr.ms.far; }
+  if (fr.ms.lm_on) { m.last_minute_within_days = fr.ms.lm_within; m.last_minute = fr.ms.lm; }
+  j.min_stay = m;
+}
+async function save() {
+  const ch = changedUnits(), drafts = Object.keys(S.draft).map(Number).filter((id) => JSON.stringify(S.draft[id]) !== JSON.stringify(savedFrame(unit(id))));
+  if (drafts.length) {
+    S.U = await mutate('units.json', 1, (o) => { for (const id of drafts) frameToJson(o.units.find((x) => x.rentlio_unit_type_id === id), S.draft[id]); },
+      'dashboard: okvir/min stay — ' + drafts.map((id) => unit(id).name).join(', '));
+  }
+  if (periodsDirty()) {
+    const per = JSON.parse(JSON.stringify(S.periods));
+    S.C = await mutate('control.json', 2, (o) => { o.periods = per; }, 'dashboard: posebni periodi');
+    S.C.live_units = S.C.live_units || {}; S.C.frozen_units = S.C.frozen_units || [];
+  }
+  S.draft = {}; S.periods = JSON.parse(JSON.stringify(S.C.periods));
+  const live = ch.filter((u) => liveState(u).k === 'live');
+  if (!live.length) { setMsg('Sačuvano. ' + (ch.length ? 'Promijenjeni stanovi nisu live: nove cijene se vide ovdje, a u Rentlio idu tek kad ih pustiš.' : ''), 'ok'); return; }
+  await dispatch(live.map((u) => u.id), live.map((u) => u.name).join(', '));
+}
+async function goLive(u) {
+  const v = vsRentlio(u);
+  if (!confirm('Pustiti "' + u.name + '" na naše cijene?\n\nU Rentliu bi se promijenilo: cijena za ' + v.p + ' dana (prosječno ' +
+    (v.avg >= 0 ? '+' : '') + v.avg.toFixed(1) + ' €), min. boravak za ' + v.m + ' dana.\n\nOd tada bot svako jutro šalje naše cijene i min. boravak za ovaj stan u Rentlio. PriceLabs ne šalje (pretplata istekla).')) return;
+  const d = todayUTC();
+  S.U = await mutate('units.json', 1, (o) => { o.units.find((x) => x.rentlio_unit_type_id === u.id).pl_sync = false; }, 'dashboard: ' + u.name + ' — PL sync isključen (live)');
+  S.C = await mutate('control.json', 2, (o) => { o.send_enabled = true; o.live_units = o.live_units || {}; o.live_units[String(u.id)] = d;
+    o.frozen_units = (o.frozen_units || []).filter((x) => Number(x) !== u.id); }, 'dashboard: ' + u.name + ' LIVE od ' + d);
+  await dispatch([u.id], u.name);
+}
+async function setFrozen(u, on) {
+  if (on && !confirm('Zaustaviti slanje za "' + u.name + '"?\nCijene u Rentliu ostaju kakve jesu dok ponovo ne uključiš.')) return;
+  S.C = await mutate('control.json', 2, (o) => { const f = (o.frozen_units || []).filter((x) => Number(x) !== u.id); if (on) f.push(u.id); o.frozen_units = f; },
+    'dashboard: ' + u.name + (on ? ' zaustavljen' : ' nastavlja slanje'));
+  setMsg(on ? 'Slanje za ' + esc(u.name) + ' zaustavljeno.' : 'Slanje za ' + esc(u.name) + ' ponovo uključeno — ide sa sljedećim slanjem (ili klikni "Pošalji sad").', 'ok');
+}
+async function setGlobal(on) {
+  if (!confirm(on ? 'Uključiti slanje u Rentlio za sve live stanove?' : 'Isključiti SVAKO slanje u Rentlio?\nCijene u Rentliu ostaju kakve jesu.')) return;
+  S.C = await mutate('control.json', 2, (o) => { o.send_enabled = on; }, 'dashboard: slanje ' + (on ? 'uključeno' : 'ISKLJUČENO'));
+  setMsg(on ? 'Slanje uključeno.' : 'Svako slanje u Rentlio je isključeno.', on ? 'ok' : 'info');
+}
+
+// ---------------------------------------------------------------------------------------------- prikaz
+function tokenView() {
+  return `<div class="wrap" style="max-width:720px"><div class="card">
+  <h1>Cijene</h1>
+  <p>Za pristup treba GitHub token, jednom po uređaju (računar, mobitel). Token ostaje samo u ovom browseru.</p>
+  ${S.err ? `<div class="msg err">${esc(S.err)}</div>` : ''}
+  <ol class="s13" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+    <li>Otvori <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → novi fine-grained token</a>.</li>
+    <li>Ime: <b>Cijene dashboard</b> (+ uređaj). Expiration: npr. 1 godina.</li>
+    <li>Repository access: <b>Only select repositories → pricing-engine</b>.</li>
+    <li>Permissions → Repository: <b>Contents: Read and write</b> i <b>Actions: Read and write</b>.</li>
+    <li>Generate token, kopiraj ga i zalijepi ovdje.</li>
+  </ol>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tok" type="password" placeholder="github_pat_…" style="flex:1 1 300px" autocomplete="off">
+  <button class="btn primary" data-act="saveToken">Sačuvaj token</button></div></div></div>`;
+}
+function header() {
+  const D = S.D, live = D.units.filter((u) => liveState(u).k === 'live').length, r = S.runs.daily;
+  const stale = D.snap < todayUTC();
+  const run = r ? `<span class="chip" style="background:${r.conclusion === 'success' ? '#E6F4EA;color:#1B6B3A' : r.status !== 'completed' ? '#EAF1FB;color:#174A94' : '#FBEAE6;color:#A3290F'}">Jutarnji bot: ${tlabel(r.created_at)} ${r.status !== 'completed' ? '· radi…' : r.conclusion === 'success' ? '✓' : '✗ <a href="' + r.html_url + '" target="_blank" rel="noopener">greška</a>'}</span>` : '';
+  return `<header style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
+  <div style="display:flex;flex-direction:column;gap:6px"><h1>Cijene</h1>
+  <p class="muted">Ti postaviš okvir, min. boravak i posebne periode, a motor izračuna cijenu za svaki dan. Live stanovi idu u Rentlio svako jutro.</p></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  ${LOCAL ? '<span class="chip" style="background:#FFF1E3;color:#8A4105">Lokalni test — ništa se ne sprema</span>' : ''}
+  <span class="chip" style="background:${S.C.send_enabled ? '#E6F4EA;color:#1B6B3A' : '#FFF1E3;color:#8A4105'}">Slanje u Rentlio: ${S.C.send_enabled ? 'uključeno' : 'ISKLJUČENO'} · live ${live}/${D.units.length}</span>
+  <span class="chip" style="background:${stale ? '#FFF1E3;color:#8A4105' : '#EAF1FB;color:#174A94'}">Podaci od ${dlabel(D.snap)}${stale ? ' — jutarnji run još nije prošao' : ''}</span>
+  ${run}
+  <button class="btn" data-act="reload" ${S.busy ? 'disabled' : ''}>Osvježi</button>
+  <button class="btn" data-act="global" data-on="${S.C.send_enabled ? 0 : 1}" ${S.busy ? 'disabled' : ''}>${S.C.send_enabled ? 'Isključi svako slanje' : 'Uključi slanje'}</button>
+  <button class="btn" data-act="token" title="Token">🔑</button></div></header>
+  ${S.msg ? `<div class="msg ${S.mk}">${S.msg}</div>` : ''}`;
+}
+function attention() {
+  const order = { 'crveno': 0, 'žuto': 1, 'prilika': 2 };
+  const all = S.D.units.filter((u) => u.signals && order[u.signals.level] !== undefined).sort((x, y) => order[x.signals.level] - order[y.signals.level]);
+  if (!all.length) return '';
+  const yellow = all.filter((u) => u.signals.level === 'žuto').length, a = S.allAtt ? all : all.filter((u) => u.signals.level !== 'žuto');
+  const cnt = ['crveno', 'žuto', 'prilika'].map((l) => [l, all.filter((u) => u.signals.level === l).length]).filter((x) => x[1])
+    .map(([l, n]) => `<span class="pill" style="background:${LV[l][1]};color:${LV[l][0]}">${LV[l][2]} ${n}</span>`).join(' ');
+  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2>Stanovi koji traže pažnju</h2>${cnt}</div>
+  <span class="small muted">Popunjenost narednih 30 dana vs konkurencija u zoni, dani bez nove rezervacije, koliko je cijena na min-u.</span></div>
+  <div class="att">${a.map((u) => { const L = LV[u.signals.level]; return `<button data-act="pick" data-id="${u.id}"><span class="dot" style="background:${L[0]}"></span>
+  <span><b>${esc(u.name)}</b><span class="small muted" style="display:block">${esc(u.signals.msg)}</span></span></button>`; }).join('')}</div>
+  ${yellow ? `<button class="btn" style="align-self:flex-start" data-act="allAtt">${S.allAtt ? 'Sakrij žute' : 'Prikaži i žute (' + yellow + ')'}</button>` : ''}</section>`;
+}
+function unitList() {
+  const rows = S.D.units.map((u) => {
+    const f = frame(u), c = calc(u, S.t0, f, S.periods), L = LV[(u.signals || {}).level] || LV['zeleno'], dirty = !!S.draft[u.id];
+    return `<tr class="${u.id === S.sel ? 'sel' : ''}"><td><button class="ubtn" data-act="pick" data-id="${u.id}"><span style="font-weight:${u.id === S.sel ? 600 : 500}">${esc(u.name)}</span>
+    <span class="small muted" style="display:flex;gap:6px;align-items:center;margin-top:3px">${badge(u)} ${esc(ZONE[u.zone] || u.zone)}${dirty ? ' · <b style="color:#8A4105">izmijenjeno</b>' : ''}</span></button></td>
+    <td><span class="dot" title="${esc(L[2])}" style="background:${L[0]}"></span></td>
+    <td class="r hm">${f.min}</td><td class="r hm">${f.base}</td><td class="r hm">${f.max}</td><td class="r nw"><b>${c.price} €</b></td><td class="r">${pct0((u.signals || {}).occ30)}</td></tr>`;
+  }).join('');
+  return `<section class="card left"><h2>Stanovi</h2><div style="overflow-x:auto"><table class="t"><thead><tr><th>Stan</th><th></th><th class="r hm">Min</th><th class="r hm">Base</th><th class="r hm">Max</th><th class="r">Danas</th><th class="r">Pop. 30 d</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="small muted">Klik na stan otvara njegov kalendar. ● Live = bot šalje naše cijene u Rentlio. Tačka = signal (crveno/žuto/plavo/zeleno).</p></section>`;
+}
+function liveBox(u) {
+  const s = liveState(u), ls = u.last_send, ok = u.last_ok, B = S.busy ? 'disabled' : '';
+  const last = ls ? `Zadnje slanje: <b>${tlabel(ls.at)}</b> — ${esc(ls.status)}${ls.sent != null ? ' (' + ls.sent + ' dana)' : ''}${ls.error ? ' · ' + esc(ls.error) : ''}` : 'Još ništa nije poslano iz motora.';
+  if (s.k === 'live') return `<div class="box" style="background:#E6F4EA"><span><b style="color:#1B6B3A">● LIVE — naše cijene u Rentliu</b> od ${dlabel(s.since)} Bot ih šalje svako jutro.<br><span class="small">${last}</span></span>
+    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn outline" data-act="sync" ${B}>Pošalji sad</button><button class="btn warn" data-act="freeze" data-on="1" ${B}>Zaustavi slanje</button></span></div>`;
+  if (s.k === 'paused') return `<div class="box" style="background:#FFF1E3"><span><b style="color:#8A4105">⏸ Slanje zaustavljeno</b> — Rentlio drži zadnje poslane cijene.<br><span class="small">${last}</span></span>
+    <button class="btn green" style="margin-left:auto" data-act="freeze" data-on="0" ${B}>Nastavi slanje</button></div>`;
+  if (s.k === 'global') return `<div class="box" style="background:#FFF1E3"><span><b style="color:#8A4105">Svako slanje je isključeno</b> (gore desno). Stan je na spisku za slanje od ${dlabel(s.since)}.</span></div>`;
+  const v = vsRentlio(u);
+  return `<div class="box"><span><b>○ Nije live</b> — u Rentliu su ${MANUAL[u.id] ? 'ručne cijene' : 'stare PriceLabs cijene (6.12.)'}. Naš motor računa, ali ne šalje.<br>
+    <span class="small muted">Da je live, promijenilo bi se: cijena ${v.p} dana (prosječno ${(v.avg >= 0 ? '+' : '') + v.avg.toFixed(1)} €), min. boravak ${v.m} dana.</span></span>
+    <button class="btn green" style="margin-left:auto" data-act="golive" ${B}>Pusti na naše cijene</button></div>`;
+}
+function unitPanel() {
+  const u = unit(S.sel), fr = frame(u), sf = savedFrame(u), r = fr.ms, B = S.busy ? 'disabled' : '';
+  const mk = market(u, fr), sg = (a, c) => { const p = Math.round((a / c - 1) * 100); return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%'; };
+  const bad = !(fr.min > 0 && fr.min <= fr.base && fr.base <= fr.max && r.def >= 1 && (!r.far_on || (r.far >= 1 && r.far_from >= 1)) && (!r.lm_on || (r.lm >= 1 && r.lm_within >= 0)));
+  const ch = changedUnits(), dirty = ch.length > 0 || periodsDirty();
+  const dd = diffDays(u, fr, S.periods, sf, S.C.periods);
+  const ex = [0, 3, r.lm_on ? r.lm_within + 1 : 10, r.far_on ? r.far_from : 45].filter((v, k, a) => a.indexOf(v) === k && S.t0 + v < S.dates.length)
+    .map((l) => 'dolazak ' + dlabel(S.dates[S.t0 + l]) + ' → ' + nights(ruleMs(r, S.t0 + l))).join(' · ');
+  const brv = fr.bedrooms ?? u.bedrooms;
+  const liveCh = ch.filter((x) => liveState(x).k === 'live');
+  return `<section class="card">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+    <select data-chg="unit" aria-label="Stan" style="font-size:18px;font-weight:700;border-color:transparent;padding-left:0;max-width:100%">${S.D.units.map((x) => `<option value="${x.id}" ${x.id === u.id ? 'selected' : ''}>${esc(x.name)}${liveState(x).k === 'live' ? ' ● live' : ''}</option>`).join('')}</select>
+    <span class="s13 muted">${esc(ZONE[u.zone] || u.zone)}</span></div>
+  ${liveBox(u)}
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+    <label class="f">Min €<input type="text" inputmode="numeric" data-chg="fr" data-k="min" value="${fr.min}" style="width:92px"></label>
+    <label class="f">Base €<input type="text" inputmode="numeric" data-chg="fr" data-k="base" value="${fr.base}" style="width:92px"></label>
+    <label class="f">Max €<input type="text" inputmode="numeric" data-chg="fr" data-k="max" value="${fr.max}" style="width:92px"></label>
+    <label class="f">Spavaće sobe<select data-chg="br"><option value="">?</option>${BR.map((t, b) => `<option value="${b}" ${brv === b ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  </div>
+  <p class="s13" style="color:#3D4652">Min i max su granice: motor nikad ne ide ispod min-a ni iznad max-a. Za niže cijene svih dana smanji base; za određene dane dodaj posebni period.</p>
+  <div class="box" style="background:#F6F9FE;border:1px solid #D9E4F5">${mk ? `<span><b>Okvir po tržištu (prijedlog):</b> min ${mk.min} € · base ${mk.base} € · max ${mk.max} €<br>
+    <span class="small muted">Tvoj okvir: min ${sg(fr.min, mk.min)}, base ${sg(fr.base, mk.base)}, max ${sg(fr.max, mk.max)}. Slični: ${esc(ZONE[u.zone] || u.zone)}, ${BR[mk.b].toLowerCase()}, ${mk.n} oglasa (snimak ${dlabel(S.D.market_snap)}). Min = donja četvrtina van sezone, base = godišnji medijan, max = vrh ljeta.</span></span>
+    <button class="btn outline" style="margin-left:auto" data-act="takeMkt">Preuzmi u okvir</button>` : '<span class="s13">Izaberi broj spavaćih soba da vidiš prijedlog okvira iz tržišta.</span>'}</div>
+  <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid #EEF1F4">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px"><h3>Min. boravak</h3><button class="btn" data-act="msAll">Primijeni ova pravila na sve stanove</button></div>
+    <div class="box"><span style="flex:0 0 190px;font-weight:600">Osnovni</span><label style="display:flex;gap:8px;align-items:center">min<input type="text" inputmode="numeric" data-chg="ms" data-k="def" value="${r.def}" style="width:64px">noći</label></div>
+    <div class="box"><label style="flex:0 0 190px;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-chg="msOn" data-k="far_on" ${r.far_on ? 'checked' : ''}>Daleke rezervacije</label>
+      <label style="display:flex;gap:8px;align-items:center">dolasci od<input type="text" inputmode="numeric" data-chg="ms" data-k="far_from" value="${r.far_from}" ${r.far_on ? '' : 'disabled'} style="width:64px">dana od danas</label>
+      <label style="display:flex;gap:8px;align-items:center">→ min<input type="text" inputmode="numeric" data-chg="ms" data-k="far" value="${r.far}" ${r.far_on ? '' : 'disabled'} style="width:64px">noći</label></div>
+    <div class="box"><label style="flex:0 0 190px;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-chg="msOn" data-k="lm_on" ${r.lm_on ? 'checked' : ''}>Last-minute</label>
+      <label style="display:flex;gap:8px;align-items:center">dolasci danas + narednih<input type="text" inputmode="numeric" data-chg="ms" data-k="lm_within" value="${r.lm_within}" ${r.lm_on ? '' : 'disabled'} style="width:64px">dana</label>
+      <label style="display:flex;gap:8px;align-items:center">→ min<input type="text" inputmode="numeric" data-chg="ms" data-k="lm" value="${r.lm}" ${r.lm_on ? '' : 'disabled'} style="width:64px">noći</label></div>
+    <p class="s13" style="color:#3D4652">Primjer od danas: ${ex}.</p>
+  </div>
+  ${bad ? '<p class="s13" style="color:#A3290F;font-weight:600">Mora biti min ≤ base ≤ max, a min. boravak bar 1 noć.</p>' : ''}
+  <div class="box" style="background:${dirty ? '#FFF1E3' : '#F5F6F8'}">
+    <span style="flex:1 1 320px;font-weight:500">${dirty ? `Ovaj stan, narednih 12 mjeseci: cijena se mijenja za ${dd.p} dana, min. boravak za ${dd.m} dana; prosjek ${Math.round(dd.avgB)} € → ${Math.round(dd.avgA)} €. Stanova s promjenom: ${ch.length}${liveCh.length ? ' (odmah se šalje: ' + liveCh.map((x) => esc(x.name)).join(', ') + ')' : ''}.` : 'Nema nesačuvanih promjena.'}</span>
+    <span style="display:flex;gap:8px"><button class="btn" data-act="cancel" ${dirty && !S.busy ? '' : 'disabled'}>Poništi</button>
+    <button class="btn primary" data-act="save" ${dirty && !bad && !S.busy ? '' : 'disabled'}>${liveCh.length ? 'Sačuvaj i pošalji' : 'Sačuvaj'}</button></span></div>
+  </section>`;
+}
+function months() {
+  const out = [], first = new Date(S.dates[0] + 'T00:00:00Z'), last = S.dates[S.dates.length - 1];
+  for (let k = 0; k < 13; k++) {
+    const d = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + k, 1)), iso = d.toISOString().slice(0, 10);
+    if (iso > last) break;
+    out.push({ k, label: MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(), y: d.getUTCFullYear(), m: d.getUTCMonth() });
+  }
+  return out;
+}
+function calendar() {
+  const u = unit(S.sel), fr = frame(u), sf = savedFrame(u), M = months(), mo = M[Math.min(S.month, M.length - 1)], live = liveState(u).k === 'live';
+  const nDays = new Date(Date.UTC(mo.y, mo.m + 1, 0)).getUTCDate(), off = (new Date(Date.UTC(mo.y, mo.m, 1)).getUTCDay() + 6) % 7;
+  let cells = '';
+  for (let j = 0; j < off; j++) cells += '<div></div>';
+  for (let dd = 1; dd <= nDays; dd++) {
+    const iso = new Date(Date.UTC(mo.y, mo.m, dd)).toISOString().slice(0, 10), i = S.dates.indexOf(iso), dow = (off + dd - 1) % 7;
+    if (i < S.t0) { cells += `<div class="cell" style="background:#F5F6F8;cursor:default;border-color:#E3E7EC"><span class="small muted">${dd}.</span><span class="n">${i < 0 && iso > S.dates[0] ? '' : 'prošlo'}</span></div>`; continue; }
+    const a = calc(u, i, fr, S.periods), b = calc(u, i, sf, S.C.periods), booked = u.booked[i] === '1';
+    const changed = a.price !== b.price || a.ms !== b.ms, rl = u.rl[i];
+    const rlNote = !live && rl != null && Math.abs(rl - a.price) > 0.001 ? ' · Rentlio ' + rl : '';
+    cells += `<button class="cell" data-act="day" data-i="${i}" style="background:${changed ? '#FFF1E3' : booked ? '#E9ECF0' : '#fff'};border:${i === S.day ? '2px solid #1F5FBF' : '1px solid #D9DEE5'}">
+      <span class="small" style="color:${dow >= 4 ? '#174A94' : '#5B6573'}">${dd}.</span><span class="p">${a.price} €</span>
+      ${changed ? `<span class="small" style="color:#8A4105">bilo ${b.price} € · min ${b.ms}</span>` : ''}
+      <span class="n">${booked ? 'zauzeto · ' : ''}min ${a.ms}${a.why.length ? ' · ' + esc(a.why.join(', ')) : ''}${rlNote}</span></button>`;
+  }
+  return `<section class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+  <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-act="month" data-d="-1" ${S.month === 0 ? 'disabled' : ''} aria-label="Prethodni mjesec">‹</button>
+  <select data-chg="month" style="font-weight:600;min-width:170px">${M.map((m) => `<option value="${m.k}" ${m.k === mo.k ? 'selected' : ''}>${m.label}</option>`).join('')}</select>
+  <button class="btn" data-act="month" data-d="1" ${S.month >= M.length - 1 ? 'disabled' : ''} aria-label="Sljedeći mjesec">›</button></div>
+  <span class="small muted">Narandžasto = mijenja se (nesačuvano) · sivo = zauzeto${live ? '' : ' · Rentlio = šta je sad u Rentliu'}</span></div>
+  <div style="overflow-x:auto"><div class="cal">${DOW.map((w) => `<div class="small muted" style="font-weight:600;padding:0 4px">${w}</div>`).join('')}${cells}</div></div></section>`;
+}
+function whyCard() {
+  const u = unit(S.sel), fr = frame(u), i = S.day, a = calc(u, i, fr, S.periods), lead = i, d = S.dates[i];
+  const wd = new Date(d + 'T00:00:00Z').getUTCDay(), rows = [], notes = [];
+  const pl = u.pl ? u.pl[i] : null;
+  if (pl != null) {
+    rows.push(['PriceLabs zadnja kriva (' + dlabel(u.anchor) + ')', pl + ' €']);
+    if (pl > u.pl_min && pl < u.pl_max) rows.push(['Promjena od ' + dlabel(u.anchor) + ' (pravila, tržište, popunjenost)', pct(u.raw[i] / (pl * u.eng_base / u.pl_base) - 1)]);
+    else notes.push('PL je tog dana bio na svom ' + (pl <= u.pl_min ? 'min-u' : 'max-u') + ', pa motor procjenjuje cijenu prije okvira.');
+  } else rows.push(['Osnova', MANUAL[u.id] ? 'samo motor (ručne cijene, nema PL krive)' : 'samo motor (nema PL cijene za ovaj datum)']);
+  if (fr.base !== u.eng_base) rows.push(['Novi base (' + u.eng_base + ' → ' + fr.base + ' €)', pct(fr.base / u.eng_base - 1)]);
+  a.why.forEach((t) => rows.push(['Posebni period', t]));
+  const dnb = (u.signals || {}).dnb;
+  if (lead < 10) notes.push('Last-minute (PL pravilo): cijena se spušta do −25% na sam dan dolaska.');
+  if (lead < 30 && dnb != null && dnb >= 15) notes.push(dnb + ' dana bez nove rezervacije → ' + pct(-(0.05 + 0.10 * Math.min(1, (dnb - 15) / 30))) + ' za narednih 30 dana (PL pravilo).');
+  if (lead >= 60 && lead < 158) notes.push('Far-out dodatak (do +19%) se smanjuje kako se datum približava.');
+  const frameTxt = a.fixed != null ? 'Fiksna cijena iz posebnog perioda (mimo okvira).'
+    : a.raw < fr.min ? 'Izračun ' + a.raw.toFixed(1).replace('.', ',') + ' € je ispod min-a, pa je cijena podignuta na min (' + fr.min + ' €).'
+    : a.raw > fr.max ? 'Izračun ' + a.raw.toFixed(1).replace('.', ',') + ' € je iznad max-a, pa je spuštena na max (' + fr.max + ' €).'
+    : 'Izračun ' + a.raw.toFixed(1).replace('.', ',') + ' € je unutar okvira, pa je cijena zaokružen izračun.';
+  const r = fr.ms, msWhy = a.why.some((t) => t.startsWith('min ')) ? 'posebni period' : r.far_on && lead >= r.far_from ? 'daleke rezervacije (od ' + r.far_from + ' dana)' : r.lm_on && lead <= r.lm_within ? 'last-minute (danas + ' + r.lm_within + ' dana)' : 'osnovni';
+  const rl = u.rl[i];
+  return `<section class="card"><h2>Zašto ${a.price} € za ${DOWL[wd]} ${dlabel(d)}</h2>
+  ${rows.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}
+  ${notes.map((t) => `<p class="s13" style="color:#3D4652">• ${esc(t)}</p>`).join('')}
+  <p class="s13" style="font-weight:600">${frameTxt}</p>
+  <p class="s13" style="color:#3D4652">Min. boravak za dolazak tog dana: ${nights(a.ms)} (${msWhy}).</p>
+  ${u.booked[i] === '1' ? '<p class="s13 muted">Dan je zauzet (rezervacija ili blokada) — cijena se ne odnosi na postojeću rezervaciju.</p>' : ''}
+  ${rl != null ? `<p class="s13 muted">U Rentliu jutros: ${rl} €${u.rl_ms[i] != null ? ', min ' + u.rl_ms[i] : ''}.</p>` : ''}</section>`;
+}
+function periodsCard() {
+  const u = unit(S.sel), F = S.form;
+  const list = S.periods.map((p, k) => `<div class="box" style="justify-content:space-between"><span class="s13">${p.kind === 'pct' ? (p.value > 0 ? '+' : '') + p.value + '%' : p.kind === 'fixed' ? p.value + ' € fiksno' : 'min ' + nights(p.value)}
+    · ${dlabel(p.from)}–${dlabel(p.to)} · ${p.scope === 'all' ? 'svi stanovi' : p.scope === 'zone' ? 'zona ' + esc(ZONE[p.zone] || p.zone) : (p.units || []).map((id) => esc((unit(Number(id)) || { name: id }).name)).join(', ')}${p.note ? ' · ' + esc(p.note) : ''}</span>
+    <button class="btn link" data-act="delPer" data-k="${k}">Ukloni</button></div>`).join('');
+  return `<section class="card"><h2>Posebni periodi</h2><p class="small muted">Npr. festival +30%, fiksna cijena ili min. 3 noći za Novu godinu, popust za cijelu zonu. Vrijedi kad sačuvaš.</p>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+  <label class="f">Od<input type="date" data-chg="form" data-k="from" value="${F.from}" min="${S.dates[0]}" max="${S.dates[S.dates.length - 1]}"></label>
+  <label class="f">Do<input type="date" data-chg="form" data-k="to" value="${F.to}" min="${S.dates[0]}" max="${S.dates[S.dates.length - 1]}"></label>
+  <label class="f">Vrsta<select data-chg="form" data-k="kind"><option value="pct" ${F.kind === 'pct' ? 'selected' : ''}>± % na cijenu</option><option value="fixed" ${F.kind === 'fixed' ? 'selected' : ''}>Fiksna cijena €</option><option value="min_stay" ${F.kind === 'min_stay' ? 'selected' : ''}>Min. boravak (noći)</option></select></label>
+  <label class="f">Vrijednost<input type="number" data-chg="form" data-k="value" value="${esc(F.value)}"></label>
+  <label class="f" style="grid-column:span 2">Za<select data-chg="form" data-k="scope"><option value="unit" ${F.scope === 'unit' ? 'selected' : ''}>Samo ${esc(u.name)}</option><option value="zone" ${F.scope === 'zone' ? 'selected' : ''}>Cijelu zonu (${esc(ZONE[u.zone] || u.zone)})</option><option value="all" ${F.scope === 'all' ? 'selected' : ''}>Sve stanove</option></select></label></div>
+  <button class="btn outline" data-act="addPer">Dodaj period</button>${list || '<p class="small muted">Nema posebnih perioda.</p>'}</section>`;
+}
+function signalsCard() {
+  const u = unit(S.sel), s = u.signals;
+  if (!s) return '';
+  const L = LV[s.level];
+  return `<section class="card"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:${L[0]}"></span><h2>Signal: ${L[2]}</h2></div>
+  <p class="s13" style="color:${L[0]};font-weight:600">${esc(s.msg)}</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+  ${[['Popunjenost 7 d', pct0(s.occ7) + ' (zona ' + pct0(s.mkt7) + ')'], ['Popunjenost 30 d', pct0(s.occ30) + ' (zona ' + pct0(s.mkt30) + ')'], ['Popunjenost 60 d', pct0(s.occ60) + ' (zona ' + pct0(s.mkt60) + ')'],
+     ['Dana bez nove rezervacije', s.dnb ?? '–'], ['Na min-u (30 d)', pct0(s.at_min30)]].map(([k, v]) => `<div class="box" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="small muted">${k}</span><b>${v}</b></div>`).join('')}</div>
+  <p class="small muted">Signal kaže DA stan zaostaje ili se puni brže; ZAŠTO gledamo zajedno (Claude: /pricing analiza ${esc(u.name)}). Zauzeto uključuje i blokade vlasnika.</p></section>`;
+}
+function tip(u) {
+  const f = frame(u), m = market(u, f), s = u.signals || {};
+  if (!m) return ['Upiši broj soba u kartici stana.', '#5B6573', 400];
+  const dMin = f.min / m.min - 1, dBase = f.base / m.base - 1, occ = s.occ30 ?? 0.5, zone = s.mkt30 ?? occ;
+  if (dMin > 0.15 && occ < zone - 0.1) return ['Min je iznad tržišta van sezone, a popunjenost ispod zone: probaj niži min.', '#8A4105', 600];
+  if (dBase < -0.10 && occ > zone + 0.2) return ['Dobro popunjen i ispod tržišta: probaj viši base.', '#8A4105', 600];
+  if (dBase > 0.25) return ['Znatno iznad tržišta — u redu ako je stan bolji od prosjeka (lux, pogled, parking).', '#3D4652', 400];
+  if (dBase < -0.15) return ['Ispod tržišta — provjeri da li je namjerno.', '#3D4652', 400];
+  return ['U skladu s tržištem.', '#1B6B3A', 400];
+}
+function reviewCard() {
+  const head = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px"><div><h2>Pregled okvira svih stanova</h2>
+  <p class="s13 muted">Na zahtjev: tvoj okvir vs tržište i popunjenost, s prijedlogom šta probati. Ništa se ne mijenja samo od sebe.</p></div>
+  <button class="btn primary" data-act="review">${S.review ? 'Sakrij pregled' : 'Pokreni pregled okvira'}</button></div>`;
+  if (!S.review) return `<section class="card">${head}</section>`;
+  const rows = S.D.units.map((u) => { const f = frame(u), m = market(u, f), t = tip(u), b = f.bedrooms ?? u.bedrooms, s = u.signals || {};
+    return `<tr><td><button class="ubtn" data-act="pick" data-id="${u.id}">${esc(u.name)}</button></td><td>${b == null ? '?' : BR[b]}</td><td class="r">${f.min} / ${f.base} / ${f.max}</td>
+    <td class="r">${m ? m.min + ' / ' + m.base + ' / ' + m.max : '—'}</td><td class="r">${pct0(s.occ30)} <span class="muted">(${pct0(s.mkt30)})</span></td><td style="color:${t[1]};font-weight:${t[2]}">${t[0]}</td></tr>`; }).join('');
+  return `<section class="card">${head}<p class="small muted">Tržište: snimak ${dlabel(S.D.market_snap)} (365 dana). Popunjenost: narednih 30 dana (u zagradi zona).</p>
+  <div style="overflow-x:auto"><table class="t" style="min-width:820px"><thead><tr><th>Stan</th><th>Sobe</th><th class="r">Tvoj okvir</th><th class="r">Tržište</th><th class="r">Pop. 30 d</th><th>Šta probati</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function extraCard() {
+  const x = S.D.rentlio_extra || [];
+  if (!x.length) return '';
+  return `<section class="card"><h2>U Rentliu, a nisu u motoru</h2><p class="small muted">Motor svako jutro pročita sve stanove iz Rentlia. Za dodavanje novog stana javi Claudeu (/pricing novi stan): treba lokacija, zona i okvir.</p>
+  ${x.map((e) => `<div class="box"><b>${esc(e.name)}</b><span class="small muted">${e.has_rates ? 'ima cijene u Rentliu' : 'bez cijena (vjerovatno duplikat)'} · id ${e.id}</span></div>`).join('')}</section>`;
+}
+let rendering = false, pend = null;
+function render() {
+  if (rendering) return;            // brisanje fokusiranog polja okida blur/change usred crtanja
+  rendering = true; clearTimeout(pend); pend = null;
+  // zadrži fokus i kursor u polju koje se upravo kuca
+  const a = document.activeElement, key = a && a.dataset && a.dataset.chg ? [a.dataset.chg, a.dataset.k || ''] : null;
+  let pos = null; try { pos = a.selectionStart; } catch (e) {}
+  try {
+    const app = document.getElementById('app');
+    if (!S.token && !LOCAL) app.innerHTML = tokenView();
+    else if (!S.D) app.innerHTML = `<div class="wrap">${S.err ? `<div class="msg err">${esc(S.err)}</div><button class="btn" data-act="token">Unesi token</button>` : '<p class="muted">Učitavam…</p>'}</div>`;
+    else app.innerHTML = `<div class="wrap">${header()}${attention()}<div class="cols">${unitList()}<main class="main">${unitPanel()}${calendar()}<div class="row2">${whyCard()}${periodsCard()}</div>${signalsCard()}</main></div>${reviewCard()}${extraCard()}</div>`;
+    if (key && a.type === 'text') {
+      const el = document.querySelector(`[data-chg="${key[0]}"]` + (key[1] ? `[data-k="${key[1]}"]` : ''));
+      if (el) { el.focus(); if (pos != null) try { el.setSelectionRange(pos, pos); } catch (e) {} }
+    }
+  } finally { rendering = false; }
+}
+
+// ---------------------------------------------------------------------------------------------- događaji
+function edit(fn) { const u = unit(S.sel), f = JSON.parse(JSON.stringify(frame(u))); fn(f); S.draft[u.id] = f; S.msg = ''; render(); }
+const ACT = {
+  saveToken: () => { const v = document.getElementById('tok').value.trim(); if (!v) return; S.token = v; localStorage.setItem('pe_token', v); S.err = ''; render(); load(); },
+  token: () => { if (S.token && !confirm('Ukloniti token s ovog uređaja?')) return; S.token = ''; localStorage.removeItem('pe_token'); S.D = null; render(); },
+  reload: () => guard(async () => { await reload(); setMsg('Osvježeno.', 'ok'); }),
+  pick: (d) => { S.sel = Number(d.id); S.day = S.t0; S.month = 0; render(); const m = document.querySelector('.main'), t = m ? m.getBoundingClientRect().top : 0; if (t < 0 || t > innerHeight * 0.5) m.scrollIntoView({ behavior: 'smooth' }); },
+  allAtt: () => { S.allAtt = !S.allAtt; render(); },
+  day: (d) => { S.day = Number(d.i); render(); },
+  month: (d) => { S.month = Math.max(0, S.month + Number(d.d)); render(); },
+  takeMkt: () => { const u = unit(S.sel), m = market(u, frame(u)); if (m) edit((f) => { f.min = m.min; f.base = m.base; f.max = m.max; }); },
+  msAll: () => { const ms = frame(unit(S.sel)).ms; S.D.units.forEach((u) => { const f = JSON.parse(JSON.stringify(frame(u))); f.ms = { ...ms }; S.draft[u.id] = f; });
+    setMsg('Pravila min. boravka kopirana na svih ' + S.D.units.length + ' stanova (još nije sačuvano).', 'info'); },
+  cancel: () => { S.draft = {}; S.periods = JSON.parse(JSON.stringify(S.C.periods)); S.msg = ''; render(); },
+  save: () => guard(save),
+  golive: () => guard(() => goLive(unit(S.sel))),
+  sync: () => guard(() => dispatch([S.sel], unit(S.sel).name)),
+  freeze: (d) => guard(() => setFrozen(unit(S.sel), d.on === '1')),
+  global: (d) => guard(() => setGlobal(d.on === '1')),
+  addPer: () => { const F = S.form, u = unit(S.sel), v = parseFloat(F.value);
+    if (!F.from || !F.to || F.to < F.from || isNaN(v) || (F.kind !== 'pct' && v < 1)) { setMsg('Provjeri datume i vrijednost posebnog perioda.', 'err'); return; }
+    const p = { from: F.from, to: F.to, kind: F.kind, value: v, scope: F.scope };
+    if (F.scope === 'unit') p.units = [u.id]; if (F.scope === 'zone') p.zone = u.zone;
+    S.periods.push(p); S.msg = ''; render(); },
+  delPer: (d) => { S.periods.splice(Number(d.k), 1); render(); },
+  review: () => { S.review = !S.review; render(); },
+};
+// polja za brojeve: izmjena se upisuje odmah dok se kuca, a ekran se osvježi kad se zastane (inače se klik na dugme izgubi)
+const TYPE = { fr: (f, el) => { f[el.dataset.k] = int(el.value); }, ms: (f, el) => { f.ms[el.dataset.k] = int(el.value); } };
+function typed(el) {
+  const u = unit(S.sel), f = JSON.parse(JSON.stringify(frame(u))); TYPE[el.dataset.chg](f, el);
+  if (JSON.stringify(f) === JSON.stringify(frame(u))) return false;
+  S.draft[u.id] = f; S.msg = ''; return true;
+}
+const CHG = {
+  br: (el) => edit((f) => { f.bedrooms = el.value === '' ? null : int(el.value); }),
+  msOn: (el) => edit((f) => { f.ms[el.dataset.k] = el.checked; }),
+  month: (el) => { S.month = int(el.value); render(); },
+  unit: (el) => ACT.pick({ id: el.value }),
+  // obrazac za period ne treba ponovo crtati (da "Dodaj period" ne izgubi klik)
+  form: (el) => { S.form[el.dataset.k] = el.value;
+    if (el.dataset.k === 'from' && S.form.to < el.value) { S.form.to = el.value; const t = document.querySelector('[data-chg=form][data-k=to]'); if (t) t.value = el.value; } },
+};
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset, e); });
+document.addEventListener('input', (e) => { const el = e.target.closest('[data-chg]'); if (!el || !TYPE[el.dataset.chg] || rendering) return;
+  if (typed(el)) { clearTimeout(pend); pend = setTimeout(render, 450); } });
+document.addEventListener('change', (e) => { const el = e.target.closest('[data-chg]'); if (!el || rendering) return;
+  if (TYPE[el.dataset.chg]) { if (typed(el) && !pend) pend = setTimeout(render, 450); return; }
+  if (CHG[el.dataset.chg]) CHG[el.dataset.chg](el); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && TYPE[e.target.dataset.chg]) render(); });
+window.addEventListener('beforeunload', (e) => { if (S.D && (Object.keys(S.draft).length || periodsDirty())) { e.preventDefault(); e.returnValue = ''; } });
+render();
+if (S.token || LOCAL) load();
+</script>
+</body>
+</html>
