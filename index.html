@@ -95,7 +95,8 @@ const int = (v) => { const n = parseInt(v, 10); return isNaN(n) ? 0 : n; };
 const pyRound = (x) => { const f = Math.floor(x); return x - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(x); };
 const todayUTC = () => new Date().toISOString().slice(0, 10);
 const dlabel = (s) => { const d = new Date(s + 'T00:00:00Z'); return d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.'; };
-const tlabel = (iso) => { const d = new Date(iso); return d.toLocaleDateString('bs-BA', { day: 'numeric', month: 'numeric' }) + ' ' + d.toLocaleTimeString('bs-BA', { hour: '2-digit', minute: '2-digit' }); };
+const tlabel = (iso) => { const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z'), z = (n) => String(n).padStart(2, '0');
+  return d.getDate() + '.' + (d.getMonth() + 1) + '. ' + z(d.getHours()) + ':' + z(d.getMinutes()); };
 function b64(str) { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
 function unb64(s) { const bin = atob(s.replace(/\n/g, '')); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); }
 
