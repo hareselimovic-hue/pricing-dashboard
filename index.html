@@ -33,6 +33,7 @@ p{margin:0}
 .btn.link{border:0;background:none;color:#A3290F;font-weight:600;min-height:28px;padding:0 6px}
 input,select{font:inherit;font-size:14px;color:#17202B;padding:7px 9px;border:1px solid #C9D0D9;border-radius:8px;background:#fff;min-height:38px}
 input[type=checkbox]{min-height:0;width:18px;height:18px}
+fieldset:disabled input,fieldset:disabled select{background:#F5F6F8;border-color:#E3E7EC;color:#3D4652}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#5B6573}
 .t{border-collapse:separate;border-spacing:0;width:100%}
 .t th{font-size:12px;font-weight:600;color:#5B6573;text-align:left;padding:8px 6px;border-bottom:1px solid #D9DEE5;white-space:nowrap}
@@ -76,7 +77,7 @@ const LV = { 'crveno': ['#A3290F', '#FBEAE6', 'Crveno'], 'žuto': ['#8A5A00', '#
              'prilika': ['#174A94', '#EAF1FB', 'Prilika'], 'zeleno': ['#1B6B3A', '#E6F4EA', 'Zeleno'] };
 const DAY = 86400000;
 
-let S = { token: '', newTok: '', D: null, U: null, C: null, sel: null, day: 0, month: 0,
+let S = { token: '', newTok: '', newMode: 'full', mode: 'full', inv: false, invLink: '', D: null, U: null, C: null, sel: null, day: 0, month: 0,
           draft: {}, periods: null, msg: '', mk: 'info', busy: false, review: false, allAtt: false, err: '', runs: {},
           form: { from: '', to: '', kind: 'pct', value: '20', scope: 'unit' } };
 
@@ -90,19 +91,28 @@ async function pwKey(pw, salt) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
-async function lockToken(tok, pw) {
+async function lockToken(tok, pw, mode) {
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pwKey(pw, salt), new TextEncoder().encode(tok)));
-  localStorage.setItem(LOCK, JSON.stringify({ s: toB(salt), i: toB(iv), c: toB(ct) }));
+  localStorage.setItem(LOCK, JSON.stringify({ s: toB(salt), i: toB(iv), c: toB(ct), m: mode }));
   localStorage.removeItem('pe_token');
 }
 async function unlockToken(pw) {
   const L = JSON.parse(localStorage.getItem(LOCK));
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB(L.i) }, await pwKey(pw, fromB(L.s)), fromB(L.c)));
 }
-if (location.hash.startsWith('#token=')) { S.newTok = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search); }
+const lockMode = () => { try { return JSON.parse(localStorage.getItem(LOCK)).m || 'full'; } catch (e) { return 'full'; } };
+// "samo pregled" (kolega): token može samo čitati; stranica ne prikazuje izmjene ni slanje
+const RO = () => S.mode === 'view';
+// pozivni link: #invite=<token samo za čitanje>
+const H = location.hash;
+if (H.startsWith('#token=') || H.startsWith('#invite=')) {
+  S.newTok = decodeURIComponent(H.slice(H.indexOf('=') + 1)); S.newMode = H.startsWith('#invite=') ? 'view' : 'full';
+  history.replaceState(null, '', location.pathname + location.search);
+}
 else if (localStorage.getItem('pe_token')) S.newTok = localStorage.getItem('pe_token');   // stari zapis bez lozinke → traži da se postavi lozinka
-else if (hasLock()) S.token = sessionStorage.getItem(SESS) || '';
+else if (hasLock()) { S.token = sessionStorage.getItem(SESS) || ''; S.mode = lockMode(); }
+else if (localStorage.getItem('pe_viewer')) S.mode = 'view';   // kolega koji je obrisao pristup → uputi ga na pozivnicu
 
 // ---------------------------------------------------------------------------------------------- pomoćno
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -175,7 +185,8 @@ async function load() {
       Promise.all([lastRun('daily.yml'), lastRun('push-now.yml')]).then(([a, b]) => { S.runs = { daily: a, now: b }; render(); }).catch(() => {});
     }
   } catch (e) {
-    S.err = e.status === 401 ? 'Token ne radi (istekao ili pogrešan). Unesi novi.'
+    S.err = (e.status === 401 || e.status === 404) && RO() ? 'Pristup za pregled je istekao ili je ukinut. Zatraži novi link od osobe koja ti ga je poslala.'
+      : e.status === 401 ? 'Token ne radi (istekao ili pogrešan). Unesi novi.'
       : e.status === 404 ? 'Token nema pristup repou pricing-engine. Provjeri da je izabran taj repo i dozvole Contents i Actions.'
       : 'Greška pri učitavanju: ' + e.message;
     if (e.status === 401 || e.status === 404) { S.token = ''; sessionStorage.removeItem(SESS); localStorage.removeItem(LOCK); localStorage.removeItem('pe_token'); }
@@ -262,7 +273,9 @@ const market = (u, fr) => { const b = fr.bedrooms ?? u.bedrooms; const m = b == 
 function setMsg(t, k = 'info') { S.msg = t; S.mk = k; render(); }
 async function guard(fn) {
   if (S.busy) return; S.busy = true; render();
-  try { await fn(); } catch (e) { setMsg('Greška: ' + esc(e.message), 'err'); } finally { S.busy = false; render(); }
+  try { await fn(); }
+  catch (e) { setMsg(e.status === 403 ? 'Ovaj pristup nema dozvolu za izmjene (samo pregled).' : 'Greška: ' + esc(e.message), 'err'); }
+  finally { S.busy = false; render(); }
 }
 async function dispatch(ids, label) {
   if (LOCAL) { setMsg('Lokalni test: ovdje bi se pokrenulo slanje za ' + esc(label) + '. Ništa nije poslano.', 'info'); return; }
@@ -338,9 +351,13 @@ async function setGlobal(on) {
 // ---------------------------------------------------------------------------------------------- prikaz
 function tokenView() {
   const B = S.busy ? 'disabled' : '';
+  if (!S.newTok && S.mode === 'view') return `<div class="wrap" style="max-width:480px;padding-top:12vh"><div class="card"><h1>Cijene</h1>
+    ${S.err ? `<div class="msg err">${esc(S.err)}</div>` : ''}<p>Za pristup otvori link iz pozivnice koju si dobio.</p></div></div>`;
   return `<div class="wrap" style="max-width:720px"><div class="card">
   <h1>Cijene</h1>
-  ${S.newTok ? '<p>Token je tu. Još postavi lozinku za ovaj uređaj.</p>' : `<p>Jednom po uređaju (računar, mobitel): GitHub token + tvoja lozinka. Poslije stranica traži samo lozinku.</p>
+  ${S.newTok && S.newMode === 'view' ? `<p><b>Pozivnica za pregled cijena</b> (samo gledanje, bez izmjena). Izaberi svoju lozinku za ovaj uređaj. Poslije stranica traži samo nju.</p>
+    ${hasLock() ? '<p class="s13" style="color:#8A4105">Na ovom uređaju već postoji pristup. Ova pozivnica će ga zamijeniti pristupom samo za pregled.</p>' : ''}`
+  : S.newTok ? '<p>Token je tu. Još postavi lozinku za ovaj uređaj.</p>' : `<p>Jednom po uređaju (računar, mobitel): GitHub token + tvoja lozinka. Poslije stranica traži samo lozinku.</p>
   <ol class="s13" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
     <li>Otvori <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → novi fine-grained token</a>.</li>
     <li>Ime: <b>Cijene dashboard</b> (+ uređaj). Expiration: npr. 1 godina.</li>
@@ -354,7 +371,8 @@ function tokenView() {
   <label class="f">Lozinka (najmanje 8 znakova)<input id="pw1" type="password" autocomplete="new-password"></label>
   <label class="f">Ponovi lozinku<input id="pw2" type="password" autocomplete="new-password"></label>
   <button class="btn primary" style="align-self:flex-start" ${B}>${S.busy ? 'Provjeravam…' : 'Sačuvaj'}</button></form>
-  <p class="small muted">Token se na uređaju čuva samo zaključan tvojom lozinkom. Lozinka se nigdje ne šalje. Ako je zaboraviš, samo uneseš token ponovo.</p></div></div>`;
+  <p class="small muted">${S.newMode === 'view' && S.newTok ? 'Lozinka se nigdje ne šalje i služi samo za ovaj uređaj. Ako je zaboraviš, otvori ponovo link iz pozivnice.'
+    : 'Token se na uređaju čuva samo zaključan tvojom lozinkom. Lozinka se nigdje ne šalje. Ako je zaboraviš, samo uneseš token ponovo.'}</p></div></div>`;
 }
 function unlockView() {
   const B = S.busy ? 'disabled' : '';
@@ -372,16 +390,39 @@ function header() {
   const run = r ? `<span class="chip" style="background:${r.conclusion === 'success' ? '#E6F4EA;color:#1B6B3A' : r.status !== 'completed' ? '#EAF1FB;color:#174A94' : '#FBEAE6;color:#A3290F'}">Jutarnji bot: ${tlabel(r.created_at)} ${r.status !== 'completed' ? '· radi…' : r.conclusion === 'success' ? '✓' : '✗ <a href="' + r.html_url + '" target="_blank" rel="noopener">greška</a>'}</span>` : '';
   return `<header style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
   <div style="display:flex;flex-direction:column;gap:6px"><h1>Cijene</h1>
-  <p class="muted">Ti postaviš okvir, min. boravak i posebne periode, a motor izračuna cijenu za svaki dan. Live stanovi idu u Rentlio svako jutro.</p></div>
+  <p class="muted">${RO() ? 'Pregled cijena: okvir, min. boravak i cijena za svaki dan po stanu. Live stanovi idu u Rentlio svako jutro.'
+    : 'Ti postaviš okvir, min. boravak i posebne periode, a motor izračuna cijenu za svaki dan. Live stanovi idu u Rentlio svako jutro.'}</p></div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
   ${LOCAL ? '<span class="chip" style="background:#FFF1E3;color:#8A4105">Lokalni test — ništa se ne sprema</span>' : ''}
+  ${RO() ? '<span class="chip" style="background:#EEF0F3;color:#3D4652">👁 Samo pregled</span>' : ''}
   <span class="chip" style="background:${S.C.send_enabled ? '#E6F4EA;color:#1B6B3A' : '#FFF1E3;color:#8A4105'}">Slanje u Rentlio: ${S.C.send_enabled ? 'uključeno' : 'ISKLJUČENO'} · live ${live}/${D.units.length}</span>
   <span class="chip" style="background:${stale ? '#FFF1E3;color:#8A4105' : '#EAF1FB;color:#174A94'}">Podaci od ${dlabel(D.snap)}${stale ? ' — jutarnji run još nije prošao' : ''}</span>
   ${run}
   <button class="btn" data-act="reload" ${S.busy ? 'disabled' : ''}>Osvježi</button>
-  <button class="btn" data-act="global" data-on="${S.C.send_enabled ? 0 : 1}" ${S.busy ? 'disabled' : ''}>${S.C.send_enabled ? 'Isključi svako slanje' : 'Uključi slanje'}</button>
+  ${RO() ? '' : `<button class="btn" data-act="global" data-on="${S.C.send_enabled ? 0 : 1}" ${S.busy ? 'disabled' : ''}>${S.C.send_enabled ? 'Isključi svako slanje' : 'Uključi slanje'}</button>`}
+  ${RO() || LOCAL ? '' : '<button class="btn" data-act="invite">Pozovi kolegu</button>'}
   ${LOCAL ? '' : '<button class="btn" data-act="lock" title="Zaključaj (traži lozinku)">🔒 Zaključaj</button>'}</div></header>
-  ${S.msg ? `<div class="msg ${S.mk}">${S.msg}</div>` : ''}`;
+  ${S.msg ? `<div class="msg ${S.mk}">${S.msg}</div>` : ''}
+  ${S.inv && !RO() ? inviteCard() : ''}`;
+}
+function inviteCard() {
+  return `<section class="card" style="border-color:#B9CDEB"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap">
+  <h2>Pozovi kolegu — samo pregled</h2><button class="btn link" style="color:#5B6573;font-weight:500" data-act="invite">Zatvori</button></div>
+  <p class="s13">Kolega vidi sve stanove, cijene, kalendar i signale, ali ne može ništa mijenjati ni slati u Rentlio. Za to treba poseban token koji može samo čitati:</p>
+  <ol class="s13" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+    <li>Otvori <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → novi fine-grained token</a>.</li>
+    <li>Ime: <b>Pregled — ime kolege</b>. Expiration: npr. 90 dana.</li>
+    <li>Repository access: <b>Only select repositories → pricing-engine</b>.</li>
+    <li>Permissions → Repository: <b>Contents: Read-only</b> i <b>Actions: Read-only</b>. Ništa "Read and write".</li>
+    <li>Generate token, kopiraj ga i zalijepi ispod.</li>
+  </ol>
+  <form data-form="invite" style="display:flex;gap:8px;flex-wrap:wrap"><input id="invtok" type="password" placeholder="github_pat_… (token samo za čitanje)" autocomplete="off" style="flex:1 1 300px">
+  <button class="btn primary">Napravi link</button></form>
+  ${S.invLink ? `<div class="box" style="background:#E6F4EA;flex-direction:column;align-items:stretch">
+    <span class="s13"><b style="color:#1B6B3A">✓ Token može samo čitati.</b> Pošalji ovaj link kolegi privatno (Viber, WhatsApp, mail). On ga otvori i izabere svoju lozinku.</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="invlink" readonly value="${esc(S.invLink)}" style="flex:1 1 300px;font-size:12px">
+    <button class="btn outline" data-act="copyInv">Kopiraj link</button></div></div>` : ''}
+  <p class="small muted">Pristup ukidaš kad hoćeš: GitHub → Settings → Developer settings → Fine-grained tokens → obriši token "Pregled — …". Link prestaje raditi i kad token istekne.</p></section>`;
 }
 function attention() {
   const order = { 'crveno': 0, 'žuto': 1, 'prilika': 2 };
@@ -409,17 +450,17 @@ function unitList() {
   <p class="small muted">Klik na stan otvara njegov kalendar. ● Live = bot šalje naše cijene u Rentlio. Tačka = signal (crveno/žuto/plavo/zeleno).</p></section>`;
 }
 function liveBox(u) {
-  const s = liveState(u), ls = u.last_send, ok = u.last_ok, B = S.busy ? 'disabled' : '';
+  const s = liveState(u), ls = u.last_send, B = S.busy ? 'disabled' : '', W = (h) => RO() ? '' : h;
   const last = ls ? `Zadnje slanje: <b>${tlabel(ls.at)}</b> — ${esc(ls.status)}${ls.sent != null ? ' (' + ls.sent + ' dana)' : ''}${ls.error ? ' · ' + esc(ls.error) : ''}` : 'Još ništa nije poslano iz motora.';
   if (s.k === 'live') return `<div class="box" style="background:#E6F4EA"><span><b style="color:#1B6B3A">● LIVE — naše cijene u Rentliu</b> od ${dlabel(s.since)} Bot ih šalje svako jutro.<br><span class="small">${last}</span></span>
-    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn outline" data-act="sync" ${B}>Pošalji sad</button><button class="btn warn" data-act="freeze" data-on="1" ${B}>Zaustavi slanje</button></span></div>`;
+    ${W(`<span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn outline" data-act="sync" ${B}>Pošalji sad</button><button class="btn warn" data-act="freeze" data-on="1" ${B}>Zaustavi slanje</button></span>`)}</div>`;
   if (s.k === 'paused') return `<div class="box" style="background:#FFF1E3"><span><b style="color:#8A4105">⏸ Slanje zaustavljeno</b> — Rentlio drži zadnje poslane cijene.<br><span class="small">${last}</span></span>
-    <button class="btn green" style="margin-left:auto" data-act="freeze" data-on="0" ${B}>Nastavi slanje</button></div>`;
+    ${W(`<button class="btn green" style="margin-left:auto" data-act="freeze" data-on="0" ${B}>Nastavi slanje</button>`)}</div>`;
   if (s.k === 'global') return `<div class="box" style="background:#FFF1E3"><span><b style="color:#8A4105">Svako slanje je isključeno</b> (gore desno). Stan je na spisku za slanje od ${dlabel(s.since)}.</span></div>`;
   const v = vsRentlio(u);
   return `<div class="box"><span><b>○ Nije live</b> — u Rentliu su ${MANUAL[u.id] ? 'ručne cijene' : 'stare PriceLabs cijene (6.12.)'}. Naš motor računa, ali ne šalje.<br>
     <span class="small muted">Da je live, promijenilo bi se: cijena ${v.p} dana (prosječno ${(v.avg >= 0 ? '+' : '') + v.avg.toFixed(1)} €), min. boravak ${v.m} dana.</span></span>
-    <button class="btn green" style="margin-left:auto" data-act="golive" ${B}>Pusti na naše cijene</button></div>`;
+    ${W(`<button class="btn green" style="margin-left:auto" data-act="golive" ${B}>Pusti na naše cijene</button>`)}</div>`;
 }
 function unitPanel() {
   const u = unit(S.sel), fr = frame(u), sf = savedFrame(u), r = fr.ms, B = S.busy ? 'disabled' : '';
@@ -436,6 +477,7 @@ function unitPanel() {
     <select data-chg="unit" aria-label="Stan" style="font-size:18px;font-weight:700;border-color:transparent;padding-left:0;max-width:100%">${S.D.units.map((x) => `<option value="${x.id}" ${x.id === u.id ? 'selected' : ''}>${esc(x.name)}${liveState(x).k === 'live' ? ' ● live' : ''}</option>`).join('')}</select>
     <span class="s13 muted">${esc(ZONE[u.zone] || u.zone)}</span></div>
   ${liveBox(u)}
+  <fieldset ${RO() ? 'disabled' : ''} style="border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:12px">
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
     <label class="f">Min €<input type="text" inputmode="numeric" data-chg="fr" data-k="min" value="${fr.min}" style="width:92px"></label>
     <label class="f">Base €<input type="text" inputmode="numeric" data-chg="fr" data-k="base" value="${fr.base}" style="width:92px"></label>
@@ -445,9 +487,9 @@ function unitPanel() {
   <p class="s13" style="color:#3D4652">Min i max su granice: motor nikad ne ide ispod min-a ni iznad max-a. Za niže cijene svih dana smanji base; za određene dane dodaj posebni period.</p>
   <div class="box" style="background:#F6F9FE;border:1px solid #D9E4F5">${mk ? `<span><b>Okvir po tržištu (prijedlog):</b> min ${mk.min} € · base ${mk.base} € · max ${mk.max} €<br>
     <span class="small muted">Tvoj okvir: min ${sg(fr.min, mk.min)}, base ${sg(fr.base, mk.base)}, max ${sg(fr.max, mk.max)}. Slični: ${esc(ZONE[u.zone] || u.zone)}, ${BR[mk.b].toLowerCase()}, ${mk.n} oglasa (snimak ${dlabel(S.D.market_snap)}). Min = donja četvrtina van sezone, base = godišnji medijan, max = vrh ljeta.</span></span>
-    <button class="btn outline" style="margin-left:auto" data-act="takeMkt">Preuzmi u okvir</button>` : '<span class="s13">Izaberi broj spavaćih soba da vidiš prijedlog okvira iz tržišta.</span>'}</div>
+    ${RO() ? '' : '<button class="btn outline" style="margin-left:auto" data-act="takeMkt">Preuzmi u okvir</button>'}` : `<span class="s13">${RO() ? 'Broj spavaćih soba nije upisan, pa nema prijedloga okvira iz tržišta.' : 'Izaberi broj spavaćih soba da vidiš prijedlog okvira iz tržišta.'}</span>`}</div>
   <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid #EEF1F4">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px"><h3>Min. boravak</h3><button class="btn" data-act="msAll">Primijeni ova pravila na sve stanove</button></div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px"><h3>Min. boravak</h3>${RO() ? '' : '<button class="btn" data-act="msAll">Primijeni ova pravila na sve stanove</button>'}</div>
     <div class="box"><span style="flex:0 0 190px;font-weight:600">Osnovni</span><label style="display:flex;gap:8px;align-items:center">min<input type="text" inputmode="numeric" data-chg="ms" data-k="def" value="${r.def}" style="width:64px">noći</label></div>
     <div class="box"><label style="flex:0 0 190px;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-chg="msOn" data-k="far_on" ${r.far_on ? 'checked' : ''}>Daleke rezervacije</label>
       <label style="display:flex;gap:8px;align-items:center">dolasci od<input type="text" inputmode="numeric" data-chg="ms" data-k="far_from" value="${r.far_from}" ${r.far_on ? '' : 'disabled'} style="width:64px">dana od danas</label>
@@ -456,12 +498,12 @@ function unitPanel() {
       <label style="display:flex;gap:8px;align-items:center">dolasci danas + narednih<input type="text" inputmode="numeric" data-chg="ms" data-k="lm_within" value="${r.lm_within}" ${r.lm_on ? '' : 'disabled'} style="width:64px">dana</label>
       <label style="display:flex;gap:8px;align-items:center">→ min<input type="text" inputmode="numeric" data-chg="ms" data-k="lm" value="${r.lm}" ${r.lm_on ? '' : 'disabled'} style="width:64px">noći</label></div>
     <p class="s13" style="color:#3D4652">Primjer od danas: ${ex}.</p>
-  </div>
-  ${bad ? '<p class="s13" style="color:#A3290F;font-weight:600">Mora biti min ≤ base ≤ max, a min. boravak bar 1 noć.</p>' : ''}
+  </div></fieldset>
+  ${RO() ? '' : `${bad ? '<p class="s13" style="color:#A3290F;font-weight:600">Mora biti min ≤ base ≤ max, a min. boravak bar 1 noć.</p>' : ''}
   <div class="box" style="background:${dirty ? '#FFF1E3' : '#F5F6F8'}">
     <span style="flex:1 1 320px;font-weight:500">${dirty ? `Ovaj stan, narednih 12 mjeseci: cijena se mijenja za ${dd.p} dana, min. boravak za ${dd.m} dana; prosjek ${Math.round(dd.avgB)} € → ${Math.round(dd.avgA)} €. Stanova s promjenom: ${ch.length}${liveCh.length ? ' (odmah se šalje: ' + liveCh.map((x) => esc(x.name)).join(', ') + ')' : ''}.` : 'Nema nesačuvanih promjena.'}</span>
     <span style="display:flex;gap:8px"><button class="btn" data-act="cancel" ${dirty && !S.busy ? '' : 'disabled'}>Poništi</button>
-    <button class="btn primary" data-act="save" ${dirty && !bad && !S.busy ? '' : 'disabled'}>${liveCh.length ? 'Sačuvaj i pošalji' : 'Sačuvaj'}</button></span></div>
+    <button class="btn primary" data-act="save" ${dirty && !bad && !S.busy ? '' : 'disabled'}>${liveCh.length ? 'Sačuvaj i pošalji' : 'Sačuvaj'}</button></span></div>`}
   </section>`;
 }
 function months() {
@@ -529,7 +571,8 @@ function periodsCard() {
   const u = unit(S.sel), F = S.form;
   const list = S.periods.map((p, k) => `<div class="box" style="justify-content:space-between"><span class="s13">${p.kind === 'pct' ? (p.value > 0 ? '+' : '') + p.value + '%' : p.kind === 'fixed' ? p.value + ' € fiksno' : 'min ' + nights(p.value)}
     · ${dlabel(p.from)}–${dlabel(p.to)} · ${p.scope === 'all' ? 'svi stanovi' : p.scope === 'zone' ? 'zona ' + esc(ZONE[p.zone] || p.zone) : (p.units || []).map((id) => esc((unit(Number(id)) || { name: id }).name)).join(', ')}${p.note ? ' · ' + esc(p.note) : ''}</span>
-    <button class="btn link" data-act="delPer" data-k="${k}">Ukloni</button></div>`).join('');
+    ${RO() ? '' : `<button class="btn link" data-act="delPer" data-k="${k}">Ukloni</button>`}</div>`).join('');
+  if (RO()) return `<section class="card"><h2>Posebni periodi</h2><p class="small muted">Dodaci ili fiksne cijene za određene datume (npr. festival, Nova godina).</p>${list || '<p class="small muted">Nema posebnih perioda.</p>'}</section>`;
   return `<section class="card"><h2>Posebni periodi</h2><p class="small muted">Npr. festival +30%, fiksna cijena ili min. 3 noći za Novu godinu, popust za cijelu zonu. Vrijedi kad sačuvaš.</p>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
   <label class="f">Od<input type="date" data-chg="form" data-k="from" value="${F.from}" min="${S.dates[0]}" max="${S.dates[S.dates.length - 1]}"></label>
@@ -602,8 +645,13 @@ function edit(fn) { const u = unit(S.sel), f = JSON.parse(JSON.stringify(frame(u
 const ACT = {
   lock: () => { if ((Object.keys(S.draft).length || (S.D && periodsDirty())) && !confirm('Imaš nesačuvane promjene. Zaključati svejedno?')) return;
     sessionStorage.removeItem(SESS); S.token = ''; S.D = null; S.draft = {}; S.msg = ''; S.err = ''; render(); },
-  forgot: () => { if (!confirm('Obrisati zaključani token s ovog uređaja?\nPoslije uneseš GitHub token i novu lozinku.')) return;
-    localStorage.removeItem(LOCK); sessionStorage.removeItem(SESS); S.err = ''; render(); },
+  forgot: () => { const view = lockMode() === 'view';
+    if (!confirm(view ? 'Obrisati pristup s ovog uređaja?\nPoslije ponovo otvori link iz pozivnice i izaberi novu lozinku.' : 'Obrisati zaključani token s ovog uređaja?\nPoslije uneseš GitHub token i novu lozinku.')) return;
+    localStorage.removeItem(LOCK); sessionStorage.removeItem(SESS); S.mode = view ? 'view' : 'full'; S.err = ''; render(); },
+  invite: () => { S.inv = !S.inv; S.invLink = ''; render(); },
+  copyInv: (d, e) => { const el = document.getElementById('invlink'); el.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(S.invLink) : Promise.reject()).catch(() => document.execCommand('copy'))
+      .finally(() => { const b = e.target.closest('button'); if (b) b.textContent = '✓ Kopirano'; }); },
   reload: () => guard(async () => { await reload(); setMsg('Osvježeno.', 'ok'); }),
   pick: (d) => { S.sel = Number(d.id); S.day = S.t0; S.month = 0; render(); const m = document.querySelector('.main'), t = m ? m.getBoundingClientRect().top : 0; if (t < 0 || t > innerHeight * 0.5) m.scrollIntoView({ behavior: 'smooth' }); },
   allAtt: () => { S.allAtt = !S.allAtt; render(); },
@@ -653,18 +701,39 @@ async function doSetup(form) {
   S.token = tok;
   try { await gh(`/repos/${OWNER}/${REPO}`); }        // token mora raditi prije nego ga zaključamo
   catch (e) { S.token = ''; S.newTok = ''; localStorage.removeItem('pe_token');
+    if (S.newMode === 'view') { S.mode = 'view'; return fail('Pozivnica ne radi (istekla ili ukinuta). Zatraži novi link od osobe koja ti ga je poslala.'); }
     return fail(e.status === 401 ? 'Token ne radi (pogrešan ili istekao).' : e.status === 404 ? 'Token nema pristup repou pricing-engine. Provjeri izbor repoa i dozvole.' : 'Greška: ' + e.message); }
-  await lockToken(tok, p1); sessionStorage.setItem(SESS, tok); S.newTok = ''; S.err = ''; render(); load();
+  await lockToken(tok, p1, S.newMode); sessionStorage.setItem(SESS, tok); S.mode = S.newMode;
+  if (S.mode === 'view') localStorage.setItem('pe_viewer', '1'); else localStorage.removeItem('pe_viewer'); S.newTok = ''; S.err = ''; render(); load();
 }
 async function doUnlock(form) {
   const pw = document.getElementById('pw').value; if (!pw) return;
   formBusy(form, 'Otključavam…');
   try { S.token = await unlockToken(pw); } catch (e) { S.err = 'Pogrešna lozinka.'; render(); return; }
-  sessionStorage.setItem(SESS, S.token); S.err = ''; render(); load();
+  S.mode = lockMode(); sessionStorage.setItem(SESS, S.token); S.err = ''; render(); load();
+}
+// pozivnica za kolegu: provjeri da token stvarno NE MOŽE pisati, pa napravi link
+async function doInvite(form) {
+  const tok = document.getElementById('invtok').value.trim(); if (!tok) return;
+  formBusy(form, 'Provjeravam…');
+  const hdr = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  const fail = (m) => { S.invLink = ''; setMsg(m, 'err'); };
+  try {
+    const r = await fetch(`${API}/repos/${OWNER}/${REPO}/contents/control.json?ref=main`, { headers: hdr, cache: 'no-store' });
+    if (r.status === 401) return fail('Taj token ne radi (pogrešan ili istekao).');
+    if (!r.ok) return fail('Taj token ne vidi repo pricing-engine. Provjeri da je izabran taj repo i Contents: Read-only.');
+    // namjerno pogrešan potpis fajla: token koji smije pisati dobije 409 (ništa se ne upiše), token samo za čitanje 403
+    const w = await fetch(`${API}/repos/${OWNER}/${REPO}/contents/control.json`, { method: 'PUT', headers: hdr,
+      body: JSON.stringify({ message: 'provjera dozvola (ne upisuje se)', content: btoa('{}'), sha: '0'.repeat(40), branch: 'main' }) });
+    if (w.status !== 403 && w.status !== 404) return fail('<b>Ovaj token može MIJENJATI podatke — ne šalji ga kolegi.</b> Na GitHubu ga obriši i napravi novi s Contents: Read-only.');
+    S.invLink = location.origin + location.pathname + '#invite=' + encodeURIComponent(tok); S.msg = ''; render();
+  } catch (e) { fail('Greška pri provjeri: ' + esc(e.message)); }
 }
 document.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.dataset.form;
-  if (f === 'setup') doSetup(e.target); else if (f === 'unlock') doUnlock(e.target); });
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset, e); });
+  if (f === 'setup') doSetup(e.target); else if (f === 'unlock') doUnlock(e.target); else if (f === 'invite') doInvite(e.target); });
+const WRITE = { save: 1, golive: 1, sync: 1, freeze: 1, global: 1, addPer: 1, delPer: 1, takeMkt: 1, msAll: 1, cancel: 1, invite: 1, copyInv: 1 };
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]');
+  if (b && !b.disabled && ACT[b.dataset.act] && !(RO() && WRITE[b.dataset.act])) ACT[b.dataset.act](b.dataset, e); });
 document.addEventListener('input', (e) => { const el = e.target.closest('[data-chg]'); if (!el || !TYPE[el.dataset.chg] || rendering) return;
   if (typed(el)) { clearTimeout(pend); pend = setTimeout(render, 450); } });
 document.addEventListener('change', (e) => { const el = e.target.closest('[data-chg]'); if (!el || rendering) return;
