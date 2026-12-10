@@ -76,13 +76,33 @@ const LV = { 'crveno': ['#A3290F', '#FBEAE6', 'Crveno'], 'žuto': ['#8A5A00', '#
              'prilika': ['#174A94', '#EAF1FB', 'Prilika'], 'zeleno': ['#1B6B3A', '#E6F4EA', 'Zeleno'] };
 const DAY = 86400000;
 
-let S = { token: localStorage.getItem('pe_token') || '', D: null, U: null, C: null, sel: null, day: 0, month: 0,
+let S = { token: '', newTok: '', D: null, U: null, C: null, sel: null, day: 0, month: 0,
           draft: {}, periods: null, msg: '', mk: 'info', busy: false, review: false, allAtt: false, err: '', runs: {},
           form: { from: '', to: '', kind: 'pct', value: '20', scope: 'unit' } };
-if (location.hash.startsWith('#token=')) {
-  S.token = decodeURIComponent(location.hash.slice(7)); localStorage.setItem('pe_token', S.token);
-  history.replaceState(null, '', location.pathname + location.search);
+
+// ---------------------------------------------------------------------------------------------- lozinka
+// GitHub token se na uređaju čuva samo šifrovan lozinkom (AES-GCM, ključ iz lozinke preko PBKDF2).
+// Otključan token živi samo dok je tab otvoren (sessionStorage); zatvoriš tab → ponovo traži lozinku.
+const LOCK = 'pe_lock', SESS = 'pe_tok';
+const hasLock = () => !!localStorage.getItem(LOCK);
+const toB = (u8) => btoa(String.fromCharCode(...u8)), fromB = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function pwKey(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
+async function lockToken(tok, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pwKey(pw, salt), new TextEncoder().encode(tok)));
+  localStorage.setItem(LOCK, JSON.stringify({ s: toB(salt), i: toB(iv), c: toB(ct) }));
+  localStorage.removeItem('pe_token');
+}
+async function unlockToken(pw) {
+  const L = JSON.parse(localStorage.getItem(LOCK));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB(L.i) }, await pwKey(pw, fromB(L.s)), fromB(L.c)));
+}
+if (location.hash.startsWith('#token=')) { S.newTok = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search); }
+else if (localStorage.getItem('pe_token')) S.newTok = localStorage.getItem('pe_token');   // stari zapis bez lozinke → traži da se postavi lozinka
+else if (hasLock()) S.token = sessionStorage.getItem(SESS) || '';
 
 // ---------------------------------------------------------------------------------------------- pomoćno
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,7 +178,7 @@ async function load() {
     S.err = e.status === 401 ? 'Token ne radi (istekao ili pogrešan). Unesi novi.'
       : e.status === 404 ? 'Token nema pristup repou pricing-engine. Provjeri da je izabran taj repo i dozvole Contents i Actions.'
       : 'Greška pri učitavanju: ' + e.message;
-    if (e.status === 401 || e.status === 404) { S.token = ''; localStorage.removeItem('pe_token'); }
+    if (e.status === 401 || e.status === 404) { S.token = ''; sessionStorage.removeItem(SESS); localStorage.removeItem(LOCK); localStorage.removeItem('pe_token'); }
   }
   render();
 }
@@ -317,19 +337,34 @@ async function setGlobal(on) {
 
 // ---------------------------------------------------------------------------------------------- prikaz
 function tokenView() {
+  const B = S.busy ? 'disabled' : '';
   return `<div class="wrap" style="max-width:720px"><div class="card">
   <h1>Cijene</h1>
-  <p>Za pristup treba GitHub token, jednom po uređaju (računar, mobitel). Token ostaje samo u ovom browseru.</p>
-  ${S.err ? `<div class="msg err">${esc(S.err)}</div>` : ''}
+  ${S.newTok ? '<p>Token je tu. Još postavi lozinku za ovaj uređaj.</p>' : `<p>Jednom po uređaju (računar, mobitel): GitHub token + tvoja lozinka. Poslije stranica traži samo lozinku.</p>
   <ol class="s13" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
     <li>Otvori <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → novi fine-grained token</a>.</li>
     <li>Ime: <b>Cijene dashboard</b> (+ uređaj). Expiration: npr. 1 godina.</li>
     <li>Repository access: <b>Only select repositories → pricing-engine</b>.</li>
     <li>Permissions → Repository: <b>Contents: Read and write</b> i <b>Actions: Read and write</b>.</li>
-    <li>Generate token, kopiraj ga i zalijepi ovdje.</li>
-  </ol>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tok" type="password" placeholder="github_pat_…" style="flex:1 1 300px" autocomplete="off">
-  <button class="btn primary" data-act="saveToken">Sačuvaj token</button></div></div></div>`;
+    <li>Generate token, kopiraj ga i zalijepi ispod.</li>
+  </ol>`}
+  ${S.err ? `<div class="msg err">${esc(S.err)}</div>` : ''}
+  <form data-form="setup" style="display:flex;flex-direction:column;gap:10px">
+  ${S.newTok ? '' : '<label class="f">GitHub token<input id="tok" type="password" placeholder="github_pat_…" autocomplete="off"></label>'}
+  <label class="f">Lozinka (najmanje 8 znakova)<input id="pw1" type="password" autocomplete="new-password"></label>
+  <label class="f">Ponovi lozinku<input id="pw2" type="password" autocomplete="new-password"></label>
+  <button class="btn primary" style="align-self:flex-start" ${B}>${S.busy ? 'Provjeravam…' : 'Sačuvaj'}</button></form>
+  <p class="small muted">Token se na uređaju čuva samo zaključan tvojom lozinkom. Lozinka se nigdje ne šalje. Ako je zaboraviš, samo uneseš token ponovo.</p></div></div>`;
+}
+function unlockView() {
+  const B = S.busy ? 'disabled' : '';
+  return `<div class="wrap" style="max-width:480px;padding-top:12vh"><div class="card">
+  <h1>Cijene</h1>
+  ${S.err ? `<div class="msg err">${esc(S.err)}</div>` : ''}
+  <form data-form="unlock" style="display:flex;gap:8px;flex-wrap:wrap">
+  <input id="pw" type="password" placeholder="Lozinka" autocomplete="current-password" style="flex:1 1 200px" autofocus>
+  <button class="btn primary" ${B}>${S.busy ? 'Otključavam…' : 'Otključaj'}</button></form>
+  <button class="btn link" style="align-self:flex-start;color:#5B6573;font-weight:500" data-act="forgot">Zaboravio sam lozinku</button></div></div>`;
 }
 function header() {
   const D = S.D, live = D.units.filter((u) => liveState(u).k === 'live').length, r = S.runs.daily;
@@ -345,7 +380,7 @@ function header() {
   ${run}
   <button class="btn" data-act="reload" ${S.busy ? 'disabled' : ''}>Osvježi</button>
   <button class="btn" data-act="global" data-on="${S.C.send_enabled ? 0 : 1}" ${S.busy ? 'disabled' : ''}>${S.C.send_enabled ? 'Isključi svako slanje' : 'Uključi slanje'}</button>
-  <button class="btn" data-act="token" title="Token">🔑</button></div></header>
+  ${LOCAL ? '' : '<button class="btn" data-act="lock" title="Zaključaj (traži lozinku)">🔒 Zaključaj</button>'}</div></header>
   ${S.msg ? `<div class="msg ${S.mk}">${S.msg}</div>` : ''}`;
 }
 function attention() {
@@ -551,21 +586,24 @@ function render() {
   let pos = null; try { pos = a.selectionStart; } catch (e) {}
   try {
     const app = document.getElementById('app');
-    if (!S.token && !LOCAL) app.innerHTML = tokenView();
-    else if (!S.D) app.innerHTML = `<div class="wrap">${S.err ? `<div class="msg err">${esc(S.err)}</div><button class="btn" data-act="token">Unesi token</button>` : '<p class="muted">Učitavam…</p>'}</div>`;
+    if (!S.token && !LOCAL) app.innerHTML = hasLock() && !S.newTok ? unlockView() : tokenView();
+    else if (!S.D) app.innerHTML = `<div class="wrap">${S.err ? `<div class="msg err">${esc(S.err)}</div><button class="btn" data-act="reload">Pokušaj ponovo</button>` : '<p class="muted">Učitavam…</p>'}</div>`;
     else app.innerHTML = `<div class="wrap">${header()}${attention()}<div class="cols">${unitList()}<main class="main">${unitPanel()}${calendar()}<div class="row2">${whyCard()}${periodsCard()}</div>${signalsCard()}</main></div>${reviewCard()}${extraCard()}</div>`;
     if (key && a.type === 'text') {
       const el = document.querySelector(`[data-chg="${key[0]}"]` + (key[1] ? `[data-k="${key[1]}"]` : ''));
       if (el) { el.focus(); if (pos != null) try { el.setSelectionRange(pos, pos); } catch (e) {} }
     }
+    const pw = document.getElementById('pw'); if (pw) pw.focus();
   } finally { rendering = false; }
 }
 
 // ---------------------------------------------------------------------------------------------- događaji
 function edit(fn) { const u = unit(S.sel), f = JSON.parse(JSON.stringify(frame(u))); fn(f); S.draft[u.id] = f; S.msg = ''; render(); }
 const ACT = {
-  saveToken: () => { const v = document.getElementById('tok').value.trim(); if (!v) return; S.token = v; localStorage.setItem('pe_token', v); S.err = ''; render(); load(); },
-  token: () => { if (S.token && !confirm('Ukloniti token s ovog uređaja?')) return; S.token = ''; localStorage.removeItem('pe_token'); S.D = null; render(); },
+  lock: () => { if ((Object.keys(S.draft).length || (S.D && periodsDirty())) && !confirm('Imaš nesačuvane promjene. Zaključati svejedno?')) return;
+    sessionStorage.removeItem(SESS); S.token = ''; S.D = null; S.draft = {}; S.msg = ''; S.err = ''; render(); },
+  forgot: () => { if (!confirm('Obrisati zaključani token s ovog uređaja?\nPoslije uneseš GitHub token i novu lozinku.')) return;
+    localStorage.removeItem(LOCK); sessionStorage.removeItem(SESS); S.err = ''; render(); },
   reload: () => guard(async () => { await reload(); setMsg('Osvježeno.', 'ok'); }),
   pick: (d) => { S.sel = Number(d.id); S.day = S.t0; S.month = 0; render(); const m = document.querySelector('.main'), t = m ? m.getBoundingClientRect().top : 0; if (t < 0 || t > innerHeight * 0.5) m.scrollIntoView({ behavior: 'smooth' }); },
   allAtt: () => { S.allAtt = !S.allAtt; render(); },
@@ -604,6 +642,28 @@ const CHG = {
   form: (el) => { S.form[el.dataset.k] = el.value;
     if (el.dataset.k === 'from' && S.form.to < el.value) { S.form.to = el.value; const t = document.querySelector('[data-chg=form][data-k=to]'); if (t) t.value = el.value; } },
 };
+function formBusy(form, text) { const b = form.querySelector('button'); if (b) { b.disabled = true; b.textContent = text; } }
+async function doSetup(form) {
+  const t = document.getElementById('tok'), tok = S.newTok || (t ? t.value.trim() : ''), p1 = document.getElementById('pw1').value, p2 = document.getElementById('pw2').value;
+  const fail = (m) => { S.err = m; render(); };
+  if (!tok) return fail('Zalijepi GitHub token.');
+  if (p1.length < 8) return fail('Lozinka mora imati najmanje 8 znakova.');
+  if (p1 !== p2) return fail('Lozinke se ne poklapaju.');
+  formBusy(form, 'Provjeravam…');
+  S.token = tok;
+  try { await gh(`/repos/${OWNER}/${REPO}`); }        // token mora raditi prije nego ga zaključamo
+  catch (e) { S.token = ''; S.newTok = ''; localStorage.removeItem('pe_token');
+    return fail(e.status === 401 ? 'Token ne radi (pogrešan ili istekao).' : e.status === 404 ? 'Token nema pristup repou pricing-engine. Provjeri izbor repoa i dozvole.' : 'Greška: ' + e.message); }
+  await lockToken(tok, p1); sessionStorage.setItem(SESS, tok); S.newTok = ''; S.err = ''; render(); load();
+}
+async function doUnlock(form) {
+  const pw = document.getElementById('pw').value; if (!pw) return;
+  formBusy(form, 'Otključavam…');
+  try { S.token = await unlockToken(pw); } catch (e) { S.err = 'Pogrešna lozinka.'; render(); return; }
+  sessionStorage.setItem(SESS, S.token); S.err = ''; render(); load();
+}
+document.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.dataset.form;
+  if (f === 'setup') doSetup(e.target); else if (f === 'unlock') doUnlock(e.target); });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset, e); });
 document.addEventListener('input', (e) => { const el = e.target.closest('[data-chg]'); if (!el || !TYPE[el.dataset.chg] || rendering) return;
   if (typed(el)) { clearTimeout(pend); pend = setTimeout(render, 450); } });
